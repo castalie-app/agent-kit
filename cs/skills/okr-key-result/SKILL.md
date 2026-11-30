@@ -85,10 +85,13 @@ Which route applies is settled by where the data is, never by which is faster to
 `strategy_get_objective_breadcrumb` for its parent and its page address. State the objective and
 its period in your first line.
 
-**One key result per objective.** An objective carries exactly one key result: the measure its own
-title promises. A second one is averaged into the objective's progress and buries the measure
-that matters; leading signals and per-lever counters belong in the report, which tracks them over
-time. So, before creating anything:
+**One key result per objective.** By default an objective carries exactly one key result, and it
+measures the objective itself: the figure its own title promises. A second one is averaged into the
+objective's progress and buries the measure that matters; leading signals and per-lever counters
+belong in the report, which tracks them over time. **Key results are not a breakdown of the
+work**: when the user lists several things to do or to track under one objective, propose them as
+sub-objectives (`strategy_create_objective` with `parent_objective_id`), each with its own single
+key result, never as extra key results here. So, before creating anything:
 
 - **no active key result** — go on;
 - **one, and it is the right measure** — create nothing: link it to its report (steps 2 to 5,

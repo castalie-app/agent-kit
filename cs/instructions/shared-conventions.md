@@ -326,6 +326,21 @@ objective is the one the work serves (its brief's, its spec's), otherwise
 `strategy_search_objectives` on the report's subject. When no objective fits, the hand-back says so
 in one line — never a report left where no objective can see it.
 
+## An objective carries one key result: itself, measured
+
+**By default an objective carries exactly one key result, and that key result measures the
+objective itself** — the figure its title promises, not a step on the way to it. Key results are
+not a breakdown of the work: to break the work down, create **sub-objectives**
+(`strategy_create_objective` with `parent_objective_id`), each carrying its own single key result.
+A second key result is averaged into the objective's progress and buries the one that matters;
+leading signals and per-lever counters belong in the key result's report. Creating or reshaping an
+objective, then, is one objective and one key result — never one objective and a list of tasks
+dressed as key results.
+
+**An objective's description says why it matters, in a few sentences. It never paraphrases its
+sub-objectives**: the tree already lists them, and a description that repeats them goes stale the
+day one moves. How a key result is built and linked to its report is `cs:okr-key-result`.
+
 ## Where an artifact goes
 
 **A page made for the team (a deck, a report, any HTML page) is published to the workspace's
