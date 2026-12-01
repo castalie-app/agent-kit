@@ -2973,7 +2973,7 @@
     {
       "name": "scheduled_task_create",
       "kind": "write",
-      "description": "Create an agentic scheduled task: a prompt a workstation plays unattended at the hours a cron expression names, in a time zone. Workspace OWNER only (forbidden otherwise, nothing written). review-rules --install creates the weekly review pass with it, after looking it up by title with scheduled_task_list so it never makes a second one.",
+      "description": "Create an agentic scheduled task: a prompt a workstation plays unattended at the hours a cron expression names, in a time zone. Any active owner or member (a viewer or an automation's account answers forbidden, nothing written); the caller is recorded as creator and, with owner_user_id omitted, as responsible. review-rules --install creates the weekly review pass with it, after looking it up by title with scheduled_task_list so it never makes a second one.",
       "params": [
         {
           "name": "title",
@@ -3042,7 +3042,7 @@
     {
       "name": "scheduled_task_update",
       "kind": "write",
-      "description": "Change an agentic scheduled task; only the fields given change. Workspace OWNER only (forbidden otherwise, nothing written). Runs already created keep the prompt they were created with.",
+      "description": "Change an agentic scheduled task; only the fields given change. The workspace owner, the task's creator or its responsible only (forbidden otherwise, nothing written). Runs already created keep the prompt they were created with.",
       "params": [
         {
           "name": "id",

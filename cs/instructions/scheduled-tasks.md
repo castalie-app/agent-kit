@@ -40,13 +40,17 @@ a task that names its workstation, that this one is not; the screen names the wo
 
 ## Who writes it, who launches it
 
-- **Only a workspace owner creates, edits, disables or archives a task.** A scheduled prompt is an
-  order the robot plays alone, with its own rights; it is written by someone who answers for it.
+- **Any person of the workspace, owner or member, creates a task**; a viewer and an automation's
+  account do not. The creator is recorded (`created_by_user_id`, `created_by_name`, « Créée par » on
+  the sheet) and, with no responsible named, becomes its responsible.
+- **Only the workspace owner, the task's creator or its responsible edits, disables or archives
+  it.** A scheduled prompt is an order the robot plays alone, with its own rights; it stays with the
+  people who answer for it. Handing a task to a colleague is naming them responsible.
 - **Its prompt is not screened by Jev**, neither when it is saved nor when it is played (Benoît,
-  26 October 2026: Jev refused prompts an owner wrote and answers for). The owner's right to write
-  it is the guard.
+  26 October 2026: Jev refused prompts a person wrote and answers for). The right to write it is the
+  guard.
 - **Any member, the robot included, may run a task now** (`scheduled_task_run_now`, at once or from
-  a given time). It replays a prompt an owner already wrote. Disabling a task stops its schedule, not
+  a given time). It replays a prompt somebody already wrote. Disabling a task stops its schedule, not
   a manual run; an archived task runs no more.
 
 ## Who plays it: one of your workstations, never Castalie
