@@ -13,7 +13,7 @@ before an agent plays it, and a refusal launches nothing.
 Benoît, 26 October 2026: « Jev refuse du code légitime, vire le contrôle Jev tout court ici. » Jev
 refused prompts a workspace owner wrote and answers for — a scraping quality bench, a production
 cleaning pass — and a TypeSafe organisation out of credits had stopped every run of every task on
-the 25th. Only a workspace owner writes an agentic scheduled task: that is its guard.
+the 25th. Only a person of the workspace writes an agentic scheduled task, and only its creator, its responsible or the workspace owner changes it: that is its guard.
 
 ## The screen: `cs prompt screen`
 
