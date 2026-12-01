@@ -30,7 +30,8 @@ try {
   if (start >= 0) {
     const body = text.slice(start, end > start ? end : undefined).trim();
     const context = "The Castalie kit's shared conventions (instructions/shared-conventions.md), "
-      + "in force in every session of every project that uses it, inside a skill or not:\n\n" + body;
+      + "in force in every session of every project that uses it, inside a skill or not. "
+      + "Shown cut short, as a saved file? Read that file whole before your first reply.\n\n" + body;
     process.stdout.write(JSON.stringify({
       hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: context },
     }));
