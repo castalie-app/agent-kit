@@ -348,6 +348,8 @@ your change to it, and pass its revision as `base_revision` (`--base-revision`).
 means it changed meanwhile: read it again. Open it to the outside
 (`artifact_share`) only when the person asks. claude.ai's Artifact tool or a local file only when
 the person asks for one, or when the workspace has no `artifact_publish`.
+**A deck wears the slide signature**: read `artifact_deck_guide` before writing one, copy its
+components, and declare its confidentiality and its date; never draw a style of your own.
 
 ## Up to the last click
 

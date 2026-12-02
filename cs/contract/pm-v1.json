@@ -565,6 +565,18 @@
       }
     },
     {
+      "name": "artifact_deck_guide",
+      "kind": "read",
+      "description": "How to write a deck that wears the slide signature: guide (rules, components, icons, in markdown) and model (a whole index.html, one slide per component). Read before writing or restyling a deck. Any active member reads it.",
+      "params": [],
+      "returns": {
+        "success": "bool",
+        "guide": "string",
+        "model": "string",
+        "error": "string"
+      }
+    },
+    {
       "name": "artifact_share",
       "kind": "write",
       "description": "Open or close an artifact's public read-only link. open=true returns share_address, readable without signing in; open=false closes it, and the link then answers 404. The author or an owner only.",
