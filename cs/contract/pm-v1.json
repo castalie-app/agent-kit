@@ -124,7 +124,7 @@
       {
         "method": "POST",
         "path": "/api/pm/artifacts",
-        "body": "{ \"title\": \"…\", \"description\": \"…\", \"artifact_id\": <n>|null, \"files\": [{ \"path\": \"index.html\", \"content_base64\": \"…\" }] }",
+        "body": "{ \"title\": \"…\", \"description\": \"…\", \"artifact_id\": <n>|null, \"base_revision\": <n>|null, \"files\": [{ \"path\": \"index.html\", \"content_base64\": \"…\" }] }",
         "note": "The same service, rights, limits and refusals as artifact_publish; files is the whole artifact. `cs artifact publish <folder>` reads the folder and sends it.",
         "returns": "{ success, artifact_id, title, kind, revision, file_count, total_bytes, address, share_address, warnings } or { success: false, error, path, message }"
       },
@@ -406,7 +406,7 @@
     {
       "name": "artifact_get",
       "kind": "read",
-      "description": "One artifact, as artifact_list answers it, with its files (path, content_type, byte_size — never their content). Any active member reads it.",
+      "description": "One artifact, as artifact_list answers it, with its files (path, content_type, byte_size — their content is read with artifact_read) and, for a deck, its slides in order ({key, title}). Any active member reads it.",
       "params": [
         {
           "name": "artifact_id",
@@ -430,13 +430,44 @@
         "shared": "bool",
         "share_address": "string|null",
         "files": "object[]",
+        "error": "string",
+        "slides": "object[]|null"
+      }
+    },
+    {
+      "name": "artifact_read",
+      "kind": "read",
+      "description": "One file of an artifact as it is served now, with its revision: content for text, content_base64 otherwise. Read before publishing the artifact again. Any active member reads it.",
+      "params": [
+        {
+          "name": "artifact_id",
+          "type": "int",
+          "required": true,
+          "description": "The artifact's id, from artifact_list."
+        },
+        {
+          "name": "path",
+          "type": "string",
+          "required": false,
+          "description": "The file's path, from artifact_get; index.html when omitted."
+        }
+      ],
+      "returns": {
+        "success": "bool",
+        "artifact_id": "int",
+        "revision": "int",
+        "path": "string",
+        "content_type": "string",
+        "byte_size": "int",
+        "content": "string|null",
+        "content_base64": "string|null",
         "error": "string"
       }
     },
     {
       "name": "artifact_publish",
       "kind": "write",
-      "description": "Publish an HTML page or a deck for the workspace's members, and get back its address (never build it by hand). files is the WHOLE artifact, with index.html at its root; artifact_id republishes an existing one in place, keeping its address and its share state. A deck is an index.html whose <main class=\"deck\"> holds <div class=\"frame\"><section id=\"…\"> slides of 1920×1080; Castalie serves it in its deck viewer. Owner or member publishes; republishing is for the author or an owner. A refused file publishes nothing and names its path: forbidden, not_found, title_required, invalid_path, unsupported_type, file_too_large, artifact_too_large, too_many_files, duplicate_path, invalid_content, empty_artifact, no_index. Keep one call under ~15 MB of base64; `cs artifact publish <folder>` sends heavier ones.",
+      "description": "Publish an HTML page or a deck for the workspace's members, and get back its address (never build it by hand). files is the WHOLE artifact, with index.html at its root; artifact_id republishes an existing one in place, keeping its address and its share state. A deck is an index.html whose <main class=\"deck\"> holds <div class=\"frame\"><section id=\"…\"> slides of 1920×1080; Castalie serves it in its deck viewer. Before publishing an artifact again, read its current files (artifact_read), start from them and pass the revision read as base_revision: people delete and move slides in the viewer. Owner or member publishes; republishing is for the author or an owner. A refused file publishes nothing and names its path: forbidden, not_found, title_required, invalid_path, unsupported_type, file_too_large, artifact_too_large, too_many_files, duplicate_path, invalid_content, empty_artifact, no_index; conflict when the artifact is no longer at base_revision, or its slides were edited in place and none is given. Keep one call under ~15 MB of base64; `cs artifact publish <folder>` sends heavier ones.",
       "params": [
         {
           "name": "title",
@@ -461,6 +492,12 @@
           "type": "int",
           "required": false,
           "description": "An existing artifact to replace, from artifact_list; omit to publish a new one."
+        },
+        {
+          "name": "base_revision",
+          "type": "int",
+          "required": false,
+          "description": "The revision the files were made from, from artifact_read or artifact_get. Required once the deck's slides were edited in place."
         }
       ],
       "returns": {
@@ -477,6 +514,54 @@
         "error": "string",
         "path": "string|null",
         "message": "string|null"
+      }
+    },
+    {
+      "name": "artifact_slides_edit",
+      "kind": "write",
+      "description": "Delete or move a deck's slides in place, or restore the page an earlier edit replaced; the rest of the deck stays as written. Its author or an owner. Refusals: forbidden, not_found, not_a_deck, conflict, invalid_slides, last_slide, not_restorable, unreadable_deck.",
+      "params": [
+        {
+          "name": "artifact_id",
+          "type": "int",
+          "required": true,
+          "description": "The deck's id, from artifact_list."
+        },
+        {
+          "name": "base_revision",
+          "type": "int",
+          "required": true,
+          "description": "The revision whose slides were read, from artifact_get."
+        },
+        {
+          "name": "delete",
+          "type": "string[]",
+          "required": false,
+          "description": "Keys of the slides to delete, from artifact_get."
+        },
+        {
+          "name": "order",
+          "type": "string[]",
+          "required": false,
+          "description": "Keys of every slide that stays, in the new order; omit to keep the order."
+        },
+        {
+          "name": "restore_revision",
+          "type": "int",
+          "required": false,
+          "description": "Undo: the restorable_revision an edit answered, alone."
+        }
+      ],
+      "returns": {
+        "success": "bool",
+        "artifact_id": "int",
+        "title": "string",
+        "revision": "int",
+        "address": "string",
+        "slides": "object[]",
+        "restorable_revision": "int",
+        "error": "string",
+        "message": "string"
       }
     },
     {

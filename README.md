@@ -208,7 +208,9 @@ A deck, a report or any HTML page your assistant makes for the team is published
 (`artifact_publish`), and the link it hands back opens for every signed-in member; the outside link
 opens only when you ask (`artifact_share`). A folder with images or a few MB goes from a terminal:
 `cs artifact publish <folder>`, with `index.html` at its root, its `<title>` as the title unless
-`--title` says otherwise, and `--id` to replace an artifact in place. Dotfiles and `README.md` stay
+`--title` says otherwise, and `--id` to replace an artifact in place. People delete and move a deck's
+slides in the viewer: `--base-revision` names the revision the folder starts from (`artifact_read`),
+and the publication is refused once another is served. Dotfiles and `README.md` stay
 on your machine; the limits (5 MiB a file, 25 MiB and 500 files an artifact) are checked before
 anything is sent.
 

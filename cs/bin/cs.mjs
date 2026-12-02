@@ -27,7 +27,7 @@
 //   GET  /api/pm/content/<type>/<id>/body  -> text/markdown
 //   PUT  /api/pm/content/<type>/<id>/body  <- { "Body": "<markdown>" }
 //   POST /api/pm/proof-packs/<kind>/<id>   <- { "pack": {…}, "pr_url": "…" }  (kind = bug | spec | brief)
-//   POST /api/pm/artifacts                 <- { title, description, artifact_id, files: [{ path, content_base64 }] }
+//   POST /api/pm/artifacts                 <- { title, description, artifact_id, base_revision, files: [{ path, content_base64 }] }
 //   GET  /api/pm/artifacts                 -> { success, artifacts }
 //   POST /api/pm/site                      <- multipart/form-data: paths (JSON array), files (one part each)
 //   GET  /api/pm/site                      -> site_get's answer
@@ -53,7 +53,7 @@
 //   cs login [<workspace url>]         # sign this machine in when it has no token (auth.mjs)
 //   cs proof-pack <command>            # compute a delivery's proof from the tools' files (proof-pack.mjs)
 //   cs proof-pack push (--bug|--spec|--brief) <id>   # store the computed pack on that work item
-//   cs artifact publish <folder> [--title <t>] [--description <d>] [--id <artifact_id>]   # a page or deck for the team (artifact.mjs)
+//   cs artifact publish <folder> [--title <t>] [--description <d>] [--id <artifact_id> [--base-revision <n>]]   # a page or deck for the team (artifact.mjs)
 //   cs artifact list                   # the workspace's artifacts
 //   cs git-credential install [<url>]  # git asks the kit for a workspace's repositories; no password (git-credential.mjs)
 //   cs git-credential get|store|erase  # git's credential protocol, called by git itself
@@ -268,12 +268,12 @@ async function cmdProofPackPush(args) {
 async function cmdArtifact(args) {
   const [action, folder] = args._;
   if (action === "list") return print(await request("GET", "/api/pm/artifacts"));
-  if (action !== "publish" || !folder || [args.title, args.description, args.id].includes(true)) {
-    die("Usage: cs artifact publish <folder> [--title <t>] [--description <d>] [--id <artifact_id>]   |   cs artifact list");
+  if (action !== "publish" || !folder || [args.title, args.description, args.id, args["base-revision"]].includes(true)) {
+    die("Usage: cs artifact publish <folder> [--title <t>] [--description <d>] [--id <artifact_id> [--base-revision <n>]]   |   cs artifact list");
   }
   let body;
   try {
-    body = prepareArtifact(folder, { title: args.title, description: args.description, artifactId: args.id });
+    body = prepareArtifact(folder, { title: args.title, description: args.description, artifactId: args.id, baseRevision: args["base-revision"] });
   } catch (e) {
     if (e instanceof ArtifactError) die(`${e.error}${e.path ? ` (${e.path})` : ""}: ${e.message}`);
     throw e;
@@ -356,9 +356,11 @@ const HELP = `cs — Castalie project-management CLI
                                     #   canary, compute, render, gate (instructions/proof-pack.md)
   cs proof-pack push (--bug|--spec|--brief) <id> [--pack <file>] [--pr <url>]
                                     # store the computed pack on that work item in Castalie
-  cs artifact publish <folder> [--title <t>] [--description <d>] [--id <artifact_id>]
+  cs artifact publish <folder> [--title <t>] [--description <d>] [--id <artifact_id> [--base-revision <n>]]
                                     # publish a page or a deck (index.html at the folder's root) for
-                                    #   the workspace's members; --id replaces that artifact in place
+                                    #   the workspace's members; --id replaces that artifact in place;
+                                    #   --base-revision is the one read with artifact_read, and the
+                                    #   publication is refused once another is served
   cs artifact list                  # the workspace's artifacts, with their addresses
   cs git-credential install [<workspace or clone url>]
                                     # git asks the kit for that workspace's repositories (clone,

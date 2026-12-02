@@ -98,7 +98,7 @@ export function titleFromHtml(html) {
  * The body of `POST /api/pm/artifacts` for a folder: checked against the limits, every file read
  * as base64, the title taken from index.html when none is given.
  */
-export function prepareArtifact(folder, { title, description, artifactId } = {}) {
+export function prepareArtifact(folder, { title, description, artifactId, baseRevision } = {}) {
   const files = collectFiles(folder);
   const refusal = checkLimits(files);
   if (refusal) throw refusal;
@@ -112,10 +112,18 @@ export function prepareArtifact(folder, { title, description, artifactId } = {})
       throw new ArtifactError("invalid_id", `--id must be an artifact's id, a positive integer; got '${artifactId}'.`);
     }
   }
+  let base = null;
+  if (baseRevision !== undefined && baseRevision !== null) {
+    base = Number(baseRevision);
+    if (!/^\d+$/.test(String(baseRevision)) || base <= 0 || id === null) {
+      throw new ArtifactError("invalid_base_revision", `--base-revision is the revision read with artifact_read, a positive integer, and comes with --id; got '${baseRevision}'.`);
+    }
+  }
   return {
     title: name,
     description: typeof description === "string" && description.trim() ? description.trim() : null,
     artifact_id: id,
+    base_revision: base,
     files: files.map((f) => ({ path: f.path, content_base64: readFileSync(f.absolute).toString("base64") })),
   };
 }

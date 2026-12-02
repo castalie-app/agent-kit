@@ -95,6 +95,11 @@ test("a folder becomes the body of POST /api/pm/artifacts", () => {
   assert.equal(again.description, "Une phrase.");
   assert.equal(again.artifact_id, 42, "the id is sent as a number");
 
+  assert.equal(again.base_revision, null);
+  assert.equal(prepareArtifact(root, { artifactId: "42", baseRevision: "12" }).base_revision, 12, "the revision is sent as a number");
+  assert.throws(() => prepareArtifact(root, { artifactId: "42", baseRevision: "x" }), { error: "invalid_base_revision" });
+  assert.throws(() => prepareArtifact(root, { baseRevision: "12" }), { error: "invalid_base_revision" });
+
   assert.throws(() => prepareArtifact(root, { artifactId: "abc" }), { error: "invalid_id" });
   assert.throws(() => prepareArtifact(root, { artifactId: "0" }), { error: "invalid_id" });
   assert.throws(() => prepareArtifact(folder({ "index.html": "<h1>x</h1>" }), {}), { error: "title_required" });
