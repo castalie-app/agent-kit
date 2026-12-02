@@ -342,7 +342,10 @@ day one moves. How a key result is built and linked to its report is `cs:okr-key
 **A page made for the team (a deck, a report, any HTML page) is published to the workspace's
 Castalie**: `artifact_publish`, or `cs artifact publish <folder>` when it carries images or weighs
 more than a few MB. The link given back is its `address`, readable by every signed-in member.
-Republish with its `artifact_id`, never as a second artifact. Open it to the outside
+Republish with its `artifact_id`, never as a second artifact, and **from the files served now**:
+people delete and move slides in the viewer, so read `index.html` with `artifact_read` first, apply
+your change to it, and pass its revision as `base_revision` (`--base-revision`). A `conflict` answer
+means it changed meanwhile: read it again. Open it to the outside
 (`artifact_share`) only when the person asks. claude.ai's Artifact tool or a local file only when
 the person asks for one, or when the workspace has no `artifact_publish`.
 
