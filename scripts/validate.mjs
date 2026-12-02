@@ -462,6 +462,12 @@ try {
   fail("cs/hooks/hooks.json", `cannot be read: ${error.message}`);
 }
 
+// A script a wired one imports is played by it: session-start.mjs is four of them in one process.
+for (const named of [...wired]) {
+  if (!existsSync(join(hooksDir, named))) continue;
+  for (const [, imported] of readFileSync(join(hooksDir, named), "utf8").matchAll(/from "\.\/([\w.-]+\.mjs)"/g)) wired.add(imported);
+}
+
 for (const script of readdirSync(hooksDir).filter((entry) => entry.endsWith(".mjs"))) {
   if (!wired.has(script)) {
     fail(`cs/hooks/${script}`, "is wired to no event in hooks.json — a rule that stopped applying without anyone deciding it.");

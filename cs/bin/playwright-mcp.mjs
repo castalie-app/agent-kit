@@ -42,8 +42,9 @@
 
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { serveLazily } from "./lazy-mcp.mjs";
 
 const PACKAGE = "@playwright/mcp@0.0.83";
 
@@ -62,18 +63,25 @@ const npx = existsSync(beside) ? beside : "npx";
 // On Windows the shell gets one quoted command line rather than a list: Node only concatenates a
 // list under `shell: true`, and says so on stderr at every start.
 const args = ["-y", PACKAGE, ...mode, ...output, ...passed];
-const child = windows
-  ? spawn([npx, ...args].map((arg) => `"${arg}"`).join(" "), { stdio: "inherit", shell: true })
-  : spawn(npx, args, { stdio: "inherit" });
-
-child.on("error", (error) => {
+const fail = (error) => {
   console.error(
     `Castalie: could not start the Playwright browser server (${error.message}). ` +
       "It needs Node.js 22.23.4 or later with npx — https://nodejs.org — then restart the session.",
   );
   process.exit(1);
-});
+};
+const start = () => {
+  const stdio = ["pipe", "pipe", "inherit"];
+  const child = windows
+    ? spawn([npx, ...args].map((arg) => `"${arg}"`).join(" "), { stdio, shell: true, windowsHide: true })
+    : spawn(npx, args, { stdio });
+  child.on("error", fail);
+  return child;
+};
 
-for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => child.kill(signal));
-
-child.on("exit", (code, signal) => process.exit(code ?? (signal ? 1 : 0)));
+// THE BROWSER STARTS WHEN A PAGE IS ASKED FOR (lazy-mcp.mjs): the tools are listed from the copy the
+// pinned version left the first time it ran. Arguments of one's own may change the tools, so they
+// make a copy of their own.
+const kept = join(homedir(), ".cs", "mcp-catalogues", `${[PACKAGE, ...mode, ...passed].join("_").replace(/[^A-Za-z0-9.@=-]+/g, "_")}.json`);
+const server = serveLazily({ start, file: kept });
+for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => server.stop(signal));
