@@ -54,7 +54,7 @@ test("the first session starts the server and keeps its catalogue", async () => 
   await open(s);
   assert.equal(s.servers.length, 1);
   assert.deepEqual(s.answers.map((a) => a.id), [1, 2]);
-  assert.deepEqual(JSON.parse(readFileSync(file, "utf8")).tools, TOOLS);
+  assert.deepEqual(JSON.parse(readFileSync(file, "utf8")).lists["tools/list"], TOOLS);
 });
 
 test("the next one opens without it, and starts it at the first call", async () => {
@@ -71,6 +71,27 @@ test("the next one opens without it, and starts it at the first call", async () 
   assert.deepEqual(s.servers[0].received.map((m) => m.method), ["initialize", "notifications/initialized", "tools/call"]);
   assert.equal(s.servers[0].received[0].params.clientInfo.name, "t", "the server meets the session's own client");
   assert.deepEqual(s.answers.map((a) => a.id), [1, 2, 3], "the replayed initialize is answered to nobody");
+});
+
+// Claude Code 2.1.334 asks it before `initialize`, of every server, at every session.
+test("being discovered starts nothing", async () => {
+  const file = join(mkdtempSync(join(tmpdir(), "cs-lazy-")), "kept.json");
+  await open(session(file));
+  const s = session(file);
+  s.ask({ id: "server-discover-probe-1", method: "server/discover" });
+  await open(s);
+  assert.equal(s.servers.length, 0);
+  assert.equal(s.answers[0].error.code, -32601);
+  assert.deepEqual(s.answers.slice(1).map((a) => a.id), [1, 2]);
+});
+
+test("a client of another protocol version asks the server again", async () => {
+  const file = join(mkdtempSync(join(tmpdir(), "cs-lazy-")), "kept.json");
+  await open(session(file));
+  const s = session(file);
+  s.ask({ id: 1, method: "initialize", params: { protocolVersion: "2027-01-01", capabilities: {}, clientInfo: { name: "t", version: "2" } } });
+  await s.settle();
+  assert.equal(s.servers.length, 1);
 });
 
 test("two calls in one breath start one server, in order", async () => {
