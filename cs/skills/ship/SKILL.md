@@ -72,7 +72,7 @@ displays; visual evidence goes where `${CLAUDE_PLUGIN_ROOT}/instructions/rich-co
    carries an answer nobody applied refuses to close. Once the release is observed, read the decisions still pending on what
    this change shipped (the spec with `decision_list(feature_spec_id=…, status=pending)`, a ticket or
    a brief with `scope=subject`, and the ones this session filed) and cancel, with their reason,
-   those the shipped work settled — `shared-conventions.md` § Your decisions, at the start and at
+   those the shipped work settled — `shared-conventions.md` § Your decisions, as you work and at
    the end. A question that still stands is kept and named in the report.
 9. **Report.** Read `${CLAUDE_PLUGIN_ROOT}/instructions/delivery-report.md` and `shared-conventions.md` now,
    not from memory. Print the PR link, the panel outcome (N found / M fixed, rounds), the proof pack's

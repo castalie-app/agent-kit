@@ -56,7 +56,7 @@ Use `--approve-only` when preparing a protocol without executing its judge.
 
 ## Install
 
-**Claude Code 2.1.289 or later.** The kit's hooks module and its two panes are typed against that
+**Claude Code 2.1.289 or later.** The kit's hooks module and its pane are typed against that
 version's API (`types/claude-code.d.ts` names it on its first line), and `cs/.claude-plugin/plugin.json`
 declares it: `"engines": { "claude-code": ">=2.1.289" }`. From Claude Code 2.1.323, a workstation
 outside that range neither installs, updates nor loads the kit, and an install picks the newest
@@ -147,7 +147,7 @@ the kit runs without being asked, and only the plugin installs that:
   under the prompt and the work handed back to the session that took it, the reminder when a pull
   request leaves no trace or a merge leaves the copy on its branch, the sweep of agent copies,
   the automatic continue after a usage limit;
-- **the panes** — `/where`, the decisions panel, the OKR panel;
+- **the pane** — `/where`, the OKR panel;
 - **the `cs` command and the scripts under `cs/bin/`** — `cs content pull|push`, `cs proof-pack`,
   `cs site publish`, the prompt gates — which some steps run;
 - **its own MCP servers and agents** — the browser, `castalie-files`, the audit's sub-agents.
@@ -473,7 +473,7 @@ start of Claude Code. Without the flag nothing of the module loads: the row unde
 prompt and the classic hooks go on exactly as they did, and `/cs:okr-panel` is simply not there.
 `--no-pane` leaves the whole module out, the hand-back of answered decisions with it;
 `--panes-off` (`npx -y github:castalie-app/agent-kit --panes-off`, no token needed) writes
-`CASTALIE_PANES=off` instead, which only stops the panes from opening by themselves.
+`CASTALIE_PANES=off` instead, which only stops the pane from opening by itself.
 
 One limit is worth knowing before you meet it: Claude Code caps what an MCP call may
 answer, and past the cap it replaces the result with a notice of its own. A spec whose
@@ -490,151 +490,21 @@ the `plugin-authoring` skill names the file. Every decision the pane makes lives
 functions, replayed by `node scripts/check-where.mjs` against both workspaces' real answers, and
 what is left in `register.ts` is the binding itself.
 
-## The decisions panel
+## Decisions are answered on the web
 
-An agent that needs a person files a decision (`decision_create`); it is not pushed at you. It
-waits in your inbox, and `/cs:decisions-panel` shows beside the conversation the part of that inbox
-that belongs to the objective this working copy works on, as cards, one group per agent that asked:
+An agent that needs a person files a decision (`decision_create`) and opens its Castalie page in the
+person's default browser, right away (`instructions/shared-conventions.md`). Nothing is drawn in the
+terminal: no panel, no card, no question dialog. The reply names the decision with its link.
 
-```
-Décisions                                      r: rafraîchir
-Objectif : Croissance : dix locataires par mois
-12 en attente · ~41 min pour tout trancher · 4 jamais ouvertes
+**And the answer comes back.** The decisions a copy filed are kept in the plugin's store; at the
+person's next prompt each one settled since is handed to the model beside the prompt, with the
+option, the person's words and `decision-resume <id>` to pick the work up. Nothing is read while
+nothing was filed, nothing polls, and the prompt never waits more than four seconds on it. It needs
+`CLAUDE_CODE_ENABLE_FUNCTION_HOOKS=1`, as the strategy pane does, and never binds in a headless run.
 
-bug-fix · 2
-╭────────────────────────────────────────────╮
-│ ● Correct the VAT on the 37 credit notes   │
-│ issued since 1 October?                    │
-│ autorisation · ~1 min · bloque 1 · avant   │
-│ le 09/10 · il y a 2 j                      │
-│ ★ Play the script tonight                  │
-│ 1: voir en grand                           │
-╰────────────────────────────────────────────╯
-feature-implement · 1
-╭────────────────────────────────────────────╮
-│ Which phone number goes to the partner     │
-│ portals in the listing export?             │
-│ savoir privé · ~7 min · bloque 3 · point   │
-│ 3.2 · contexte demandé · il y a 4 j        │
-│ ★ A relay number, always                   │
-│ 3: voir en grand                           │
-╰────────────────────────────────────────────╯
-```
-
-**Only this copy's objective.** The objective is the strategy pane's own: the leaf of the chain
-that the latest spec or brief of `.cs/work.json` serves — the one the status line names — read
-through the same verbs and the same cache. The cards are `decision_list(scope=mine,
-status=pending, objective_id=<it>)`: the decisions whose subject traces to that objective or one
-of its sub-objectives, from the workspace that objective lives in. The header names it. A copy on
-no objective gets one line and no card — never the whole inbox. A server that predates
-`objective_id` drops it without a word, so the filter is trusted only when the answer echoes
-`objective_id`; otherwise the panel reads the whole inbox and keeps the decisions on the briefs,
-specs and phases it knows under the objective, and says « filtre approximatif » under the header.
-
-The inbox comes in the order the server ranks it; a
-group is `asked_by_agent`, else the person who asked, else the former arbitration queue, and groups
-follow their most urgent card. `●` marks a card never opened, `★` the recommended option.
-
-**A card opens whole, at once.** A click anywhere on its text (every line of a card is a link
-the pane takes over, and its frame lights under the pointer), its « voir en grand », or its digit
-once the panel holds the keyboard opens `decision_get(id)` in a pane of its own — the sheet
-Castalie draws, and nothing else: the question, its description with « En 100 mots » shown and
-« En 250 mots », « En 500 mots » a click away (a Mermaid block stays a diagram), one card per
-option with its risk, cost, effect and what it gives up, ★ on the recommended one, the last card
-« Autre réponse ou question » with the readers' questions, and the answer once there is one. Escape or « ← cartes » closes it, and
-« ouvrir dans Castalie » opens the decision's own page. `/cs:decisions-panel 42`
-opens decision 42 the same way. The resume state an agent left itself is never shown.
-
-**And it answers there.** On a pending sheet, the cards are the answer:
-
-```
-╭──────────────────────────────────────────────╮
-│ ★ 1. A relay number, always — recommandée    │
-│ risque moyen · about 6 days · le travail …   │
-│ Renonce à : the owner's own number.          │
-│ [1] Choisir                                  │
-╰──────────────────────────────────────────────╯
-╭──────────────────────────────────────────────╮  (outlined in red)
-│ Décide-toi                                   │
-│ C'était à toi de trancher : décide toi-même. │
-│ Choisir                                      │
-╰──────────────────────────────────────────────╯
-╭──────────────────────────────────────────────╮
-│ Autre réponse ou question :                  │
-│ ▏                                            │
-│ [ Répondre ]  [ Poser la question ]  Question inutile │
-╰──────────────────────────────────────────────╯
-```
-
-- **A card answers in one press**, as on the web and the iPhone: a click anywhere on its text,
-  its « Choisir » or its digit sends it at once. There is no mark-then-confirm step.
-- **An approval's « Non »** is a press like any other: no reason is asked.
-- **« Décide-toi »**, outlined in red, hands the decision back to the agent that asked — it was its
-  to settle — as `decision_answer(decide_yourself: true)`.
-- **Your own words** go in « Autre réponse ou question »: « Répondre » makes them the answer and the
-  work restarts from them, « Poser la question » sends them to the agent that asked
-  (`decision_ask_context`) while the decision waits, and « Question inutile » closes the question
-  without an answer (`decision_dismiss`), the words as its reason. Words in the field also go along
-  with a card or with « Décide-toi ».
-
-Under the question, the sheet names the feature and the spec it works on, by their titles alone.
-
-It goes out on the workspace the decision lives in, with the session's own
-credentials — `channel: "click"` for a press alone, `"text"` once words are typed. The server
-holds the rights: a viewer or a service token is refused there, and the bar draws its `fix` in red
-(« Réponse refusée par Castalie : … ») with your words still in the field.
-
-**Accepted, the answer goes to the agent at once.** It is recorded in Castalie, and handed to the
-agent working in this session as a message of the plugin's own (`$.prompt.submit`): the option,
-your words, what the effect asks of it, and `decision-resume <id>`. Where the session is idle — the
-agent that filed the decision is usually waiting on it — that message starts its turn right away;
-while a turn runs, it goes in the moment that turn ends, before anything you type next. Where it
-cannot enter, it goes back on the list the next prompt reads, as before. The card leaves the list
-at once and the decision the server names next opens (`next_decision_id`: the same spec, then
-feature, then objective), under « ✓ Réponse enregistrée sur n° 77 et envoyée à l'agent. 2 à
-répondre. »; with none left the sheet closes. The mobile app draws no field: there, the cards
-answer and the last card points at Castalie for words.
-
-**A decision this session files opens by itself.** When `decision_create` answers, the panel
-opens on that decision's sheet without a command, even where the cards were closed, and without
-taking the keyboard from the composer. The shared conventions have an agent waiting on a person
-on a tracked item file its « J'ai besoin de vous » that way too, so the question is on screen and
-in Castalie. **And the answer comes back:** the decisions a copy filed are kept in the plugin's
-store; at the person's next prompt each one settled since (answered in the panel's page, in
-Castalie, anywhere) is handed to the model beside the prompt, with the option, the person's
-words and `decision-resume <id>` to pick the work up. Nothing is read while nothing was filed,
-and the prompt never waits more than four seconds on it.
-
-It reads through the workspace's own MCP connection, with the strategy pane's reader — the same
-cache in the plugin's store, the same deadline, the same spelling per server — and writes only the
-answer you give it.
-Nothing polls: the inbox is read when the panel opens, after a `decision_*` write of this session,
-at the end of a turn and when the panel is drawn, each only once the last read is thirty seconds
-old, and on « rafraîchir ». The cache is scoped to the working copy, because one server alias
-names a different workspace in each repository. The tab opens it by itself where decisions on its
-objective wait: at the session's start, or at the end of a later turn once the tab has taken up
-work whose objective has some. A close holds for that session only; the next tab opens it again.
-At the end of its work, the tab sweeps the decisions it filed or that trace to its work item and
-cancels the ones the work settled (`instructions/shared-conventions.md`).
-
-**`CASTALIE_PANES=off` keeps the panel shut until asked.** With it in the `env` of the user
-settings, neither the cards nor the sheet of a decision this session files open by themselves;
-`/cs:decisions-panel` still opens them. The rest goes on: a filed decision is kept, and its
-answer reaches the agent at the next prompt as above.
-
-**Terminal and desktop.** The panel is a pane of the plugin's hooks module, and the same module
-draws it on both surfaces, each with its own elements: the terminal docks it beside the
-transcript (inline above the prompt outside fullscreen), and the desktop app seats it in its own
-pane. A terminal session binds at its start; a session the desktop app hosts starts with nothing
-drawing, so the panel binds when the desktop attaches. Where the attached surface seats no pane
-(an older desktop), `/cs:decisions-panel` prints the same cards, or the same sheet, as its output; and
-where the hooks module did not load at all, the skill's own text has the model draw them in the
-reply. Both need `CLAUDE_CODE_ENABLE_FUNCTION_HOOKS=1`, as the strategy pane does.
-
-What it decides is played by `node scripts/check-decisions.mjs` (also `npm run check:decisions`,
-and in CI). What reaches the engine — the bind, the panes, a press, on the terminal's element table
-and the desktop's — is `cs/hooks/decisions/panel.test.tsx`, played by `claude plugin test cs` on a
-workstation: it proves the trees validate on both surfaces, not how either one paints them.
+What it decides is played by `node --test cs/hooks/answers/answers.test.mjs` (and in CI); what
+reaches the engine is `cs/hooks/answers/answers.test.tsx`, played by `claude plugin test cs` on a
+workstation.
 
 Nothing has to be typed as a command. **A plain sentence starts the first pass** — "démarre
 l'onboarding Castalie", "start the Castalie onboarding", "où en sont nos pratiques ?", "fais le point" — and
@@ -793,7 +663,6 @@ Eighteen skills that take a need from idea to shipped, each driven by the Castal
 | `feature-implement` | Implement a spec autonomously in your repo, phase by phase, then ship it through your own merge and release. |
 | `brief-acceptance` | Replay a delivered brief as its customer would: a verdict per criterion, the gaps fixed on one PR, the owner asked about the disproportionate ones, and the brief accepted only when it conforms. |
 | `feature-followup` | Replay a delivered spec's checks in production and reschedule the next horizon. |
-| `decisions-panel` | The decisions waiting for you on this working copy's objective, beside the conversation, as cards grouped by the agent that asked, each opening whole in a pane of its own, where you answer it — an option, or your own words — in the terminal and in the desktop app. |
 | `decision-resume` | Pick the work back up once a person has answered an agent's decision: play a robot's resume, answer a reader who asked for more context, or resume one decision by its id. Never answers in a person's place. |
 | `sql-cleaning` | Every week, drop the tables a delivery retired but could not remove: each removal script declared in Castalie, once nothing reads its tables and the change that retired them is served and fifteen days old, proved on a throwaway database, played on every database through the channel your team declares, stamped played — or handed to a person as a ticket when you declare no channel. |
 | `scheduled-run` | Play one run of an agentic scheduled task unattended, on the workstation whose launcher picked it: the prompt copied onto the run, no question, a ticket only on recurrence, a decision put to a person, and a verdict a person can re-read. |
@@ -971,9 +840,9 @@ The output is gitignored. It is a build artifact, not a second copy to maintain.
 cs/
   .claude-plugin/plugin.json      # plugin manifest
   hooks/hooks.json                # the guard on CLAUDE.md, the work in hand (taken on a write, stamped with its session, sorted by owner at every start), three Stop hooks (work recorded, slot given back, worktree sweep — the last also on SubagentStop and SessionEnd), and the pane's module
-  hooks/register.ts               # the plugin's one hooks module: it registers both panes
+  hooks/register.ts               # the plugin's one hooks module: it registers the pane and the hand-back of answers
   hooks/where/                    # the pane beside the transcript: its rows are pure functions, its bind is register.ts
-  hooks/decisions/                # the decisions panel: cards and sheet are pure functions, panel.test.tsx plays the engine
+  hooks/answers/                  # the answer to a decision the session filed, handed back at the next prompt; it draws nothing
   statusline/bg-statusline.mjs    # the row under the prompt: objective > brief > spec, for this copy's own work
   agents/<name>.md                # the 6 subject agents the first pass dispatches
   skills/<name>/SKILL.md          # the skills, one folder each
@@ -999,13 +868,12 @@ cs/
   bin/image.mjs                   # image compression with sharp, installed on first use
   .mcp.json                       # the plugin's own MCP servers: playwright, playwright-attach, castalie-files
   evals/<skill>/<case>/           # the eval suite `npm run eval` plays before a publication
-types/claude-code.d.ts            # the function-hooks API, as the engine wrote it; both panes are typed against this
+types/claude-code.d.ts            # the function-hooks API, as the engine wrote it; the module is typed against this
 tsconfig.json                     # what CI recompiles on every push
 package.json                      # makes the repo itself runnable: npx -y github:castalie-app/agent-kit
 setup/setup.mjs                   # the one-command setup
 scripts/build-codex.mjs           # the projection with this repository's defaults — a caller, not a copy
 scripts/check-where.mjs           # the pane's rows, replayed on both workspaces' real answers
-scripts/check-decisions.mjs       # the decisions panel's cards and sheet, replayed on answers in the server's shape
 scripts/plugin-eval.mjs           # npm run eval: the eval suite, each case played once, and eval-verdict.json
 scripts/check-eval-verdict.mjs    # in invariants: a version change carries a passing verdict for its tree
 eval-verdict.json                 # the last publication's eval verdict

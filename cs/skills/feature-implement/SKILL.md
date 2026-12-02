@@ -103,7 +103,7 @@ watchdog never fires — ideal.
    pull request or the phase that settled it; supersede one whose facts moved; keep one that still
    stands (a business choice the spec did not make) and name it in the report; one that asks a
    person to make a gesture was never a decision — put the gesture on a ticket waiting for a person
-   (§ Autonomy contract) and cancel the sheet, the reason naming the ticket. `${CLAUDE_PLUGIN_ROOT}/instructions/shared-conventions.md` § Your decisions, at the start
+   (§ Autonomy contract) and cancel the sheet, the reason naming the ticket. `${CLAUDE_PLUGIN_ROOT}/instructions/shared-conventions.md` § Your decisions, as you work
    and at the end. Then invoke `retro` (additive, never blocking).
    **Then go back up to the brief.** `mcp__castalie__feature_brief_get(briefId)`: when this spec was its
    last open one, Castalie has already moved the brief to `Acceptance`, and the stories this spec was

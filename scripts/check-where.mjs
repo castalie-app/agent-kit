@@ -1338,8 +1338,7 @@ let backOfficeRows;
 }
 
 // ── 30. CASTALIE_PANES=off: no pane opens unasked, any other value changes nothing ──
-// The switch both panes read before opening by themselves. That the binding reads it, and that
-// the commands and the hand-back of a settled decision go on, is `cs/hooks/decisions/panel.test.tsx`.
+// The switch the pane reads before opening by itself.
 {
   check("the switch is CASTALIE_PANES", PANES_VARIABLE === "CASTALIE_PANES");
   check("off stops a pane from opening by itself", !opensUnasked("off"));

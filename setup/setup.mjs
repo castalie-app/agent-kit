@@ -90,12 +90,12 @@ const SIGNUP_ADDRESS = "https://www.castalie.app/api/workspaces";
 // row under the prompt go on exactly as before, and `/where` simply is not there.
 const FUNCTION_HOOKS_FLAG = "CLAUDE_CODE_ENABLE_FUNCTION_HOOKS";
 
-// What keeps every pane of the kit from opening by itself on this machine, at `off`: the commands
-// still open them, and a settled decision still reaches the agent. `--no-pane` removes the whole
+// What keeps the kit's pane from opening by itself on this machine, at `off`: `/cs:okr-panel`
+// still opens it, and a settled decision still reaches the agent. `--no-pane` removes the whole
 // module, that hand-back included; this stops the drawing alone.
 const PANES_SETTING = "CASTALIE_PANES";
 const PANES_OFF_TEXT =
-  "From the next start of Claude Code, no pane opens unasked; /cs:okr-panel and /cs:decisions-panel still open them.";
+  "From the next start of Claude Code, no pane opens unasked; /cs:okr-panel still opens it.";
 
 // One namespace on the agent side, `cs` — and `castalie` for what carries it. A marketplace's name
 // is not cosmetic: an installed workstation keys its plugin cache and its `known_marketplaces.json`
@@ -230,8 +230,8 @@ const HELP = `castalie-setup — connect your agent to your Castalie workspace
   --no-plugin      connect without installing the plugin: the skills then come from your
                    workspace's MCP server, as castalie:<skill> (the plugin's hooks, panes,
                    browser and cs command stay with the plugin)
-  --panes-off      keep every pane from opening by itself (${PANES_SETTING}=off); the commands
-                   still open them. Alone, it does nothing else (no token needed)
+  --panes-off      keep the pane from opening by itself (${PANES_SETTING}=off); its command
+                   still opens it. Alone, it does nothing else (no token needed)
 
 Both are on one page in Castalie: Settings → Connect your assistant. It prints this exact
 command, address already filled in — copy it from there rather than typing it.
@@ -642,9 +642,8 @@ function installFunctionHooksFlag() {
 
 /**
  * g) `--panes-off`: `CASTALIE_PANES=off` in the same `env`, read by the module each time a pane
- * would open by itself. Nothing opens unasked from the next start — the strategy pane, the
- * decisions cards, the sheet of a decision the session files — while `/cs:okr-panel` and
- * `/cs:decisions-panel` still open them, and a settled decision still reaches the agent.
+ * would open by itself. Nothing opens unasked from the next start, while
+ * `/cs:okr-panel` still opens the strategy pane, and a settled decision still reaches the agent.
  *
  * @returns {"written" | "already" | "skipped"} what it did, for the closing message
  */

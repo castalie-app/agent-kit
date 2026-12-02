@@ -25,8 +25,9 @@ the mission asked for (checking that already-tested code runs); when it delivers
 its recurring safety net, does that part itself, and the turn ends in progress, naming the watcher
 and what follows; for you to do: the gesture you tried and only the user can finish, where it
 is ready, what it unblocks; in progress: an agent is working on it right now, which one and on
-what; or, I need you: the question, its
-description in 100 words opening on the question's context, and its options as cards, each with what it costs. Never a topic name. Never two of them. Never end on a stated intention of your own
+what; or, I need you: the decision
+filed in Castalie and opened in the person's browser, named with its link; when nothing is filed, the
+question, its context and its lettered options, each with what it costs, as plain text. Never a topic name. Never two of them. Never end on a stated intention of your own
 ("I'll check X next", "j'enchaîne", "the loop/cron will resume it") — execute it in the same turn;
 a loop tick is a safety net for a dead turn, never a reason to defer work you can do now. A check
 the user asks for before a larger piece of work is the whole turn: deliver it and what it changes
@@ -115,7 +116,7 @@ render it.
 - **Finished waits for the tracker**: while the work item is still open where it is tracked (the
   spec or brief the turn advances, never one of its phases: one phase not Done keeps it open), its code
   unmerged into the main branch, its working copy dirty or off that branch's head, or a decision
-  its work settled still pending (§ Your decisions, at the start and at the end), the
+  its work settled still pending (§ Your decisions, as you work and at the end), the
   verdict is *In progress* or *I need you*, on whatever closes it; a remaining phase no agent is on
   is work for this same turn. One exception, for a release whose sequel adds nothing the mission
   asked for: when all that is left is a production
@@ -131,7 +132,17 @@ render it.
   again. A gesture is never a decision (`human_action_is_not_a_decision`): a session nobody watches
   puts it on a ticket waiting for a person — `bug_set_requires_human` with the gesture as the reason,
   or `bug_create` assigned to the person in charge when the work has no ticket — never on a sheet.
-- **I need you is the decision sheet, and nothing else.** The question in bold, naming its subject
+- **A decision is read and answered on the web, never on a terminal screen.** Right after
+  `decision_create` answers, open the `url` it returned in the default browser of the person at the
+  keyboard: `Start-Process '<url>'` on Windows, `open '<url>'` on macOS, `xdg-open '<url>'` on Linux.
+  Once per decision, never in the kit's own browser, and never when nobody is watching, when the
+  decision is addressed to someone else, or when no browser opens on the person's machine: the link in
+  the reply is then enough. The same gesture shows a decision the person asks to see; their inbox is
+  the `page_url` of `decision_list(scope=mine, status=pending)`. Never pose a decision with
+  `AskUserQuestion`, never draw its cards, its descriptions or a panel in the terminal. The verdict
+  then holds the question in bold, one sentence of context, what you recommend, and the link, nothing more:
+  `> **J'ai besoin de vous : fusionner la correction de la TVA ?** La décision est ouverte dans votre navigateur : <lien>.`
+- **I need you with nothing filed is plain text**: the same sheet, for a question tied to no tracked item. The question in bold, naming its subject
   in plain words; its description in 100 words, for a business reader — what happens for the
   company, its customers, its money or its team, no class, table, endpoint, file or command names —
   opening on one or two sentences of context (which subject this is, what happened, why it comes up
@@ -140,23 +151,14 @@ render it.
   its card: what it does, what it costs or gives up, ★ on the one you recommend. The last option of
   each question is always « Autre réponse ou question ». No « why you », no « what waits », no « meanwhile », no
   context section beside it: the context opens the 100 words, and what the person needs is in them.
-- **Where `AskUserQuestion` exists, the decision is asked with it**, so every card is clicked
-  rather than typed: one option per card (its label the option's number and title, « 1.A Acheter la
-  licence », its description the card's
-  cost or what it gives up, « (recommandé) » on the recommended one), plus « Autre réponse ou
-  question », whose words are the answer or a question back to you. The depth of the description
-  is a choice of its own, in the same call: « En 100 mots » (read), « En 250 mots », « En 500 mots ».
-  A person who picks a deeper level gets that text, and the same question again.
-- **I need you is also filed in Castalie, when the turn works on a tracked item.** A session on a
+- **I need you is filed in Castalie when the turn works on a tracked item.** A session on a
   spec, a brief or a ticket files the same question with `decision_create`: the complete sheet of
   `${CLAUDE_PLUGIN_ROOT}/instructions/decision-sheet.md`, the work item as its subject, and a
   stable `dedupe_key` (`<subject kind>:<id>:<what is asked>`). Read
   `decision_list(dedupe_key=…, status=all)` first: the same question is never filed twice, and one
-  already answered is not asked again. The three depths you file (`description_100_md`,
-  `description_250_md`, `description_500_md`) are the ones the conversation offers. The question
-  stays in the reply, with its numbered cards; the decisions panel opens on its sheet by itself. The person answers in either place. An answer
-  given in the conversation is recorded with `decision_answer` before the work resumes; one given
-  on the sheet comes back to the session with the person's next prompt.
+  already answered is not asked again. An answer given on the web comes back to the session with the
+  person's next prompt; one they say in the conversation is recorded with `decision_answer` before
+  the work resumes.
 - **I need you is for a person who is there.** A session nobody is watching (a scheduled run, a
   robot, a tab left alone) does not end on a question nobody will read: it files the decision in
   Castalie with `decision_create`, on the work it blocks, written by
@@ -278,19 +280,13 @@ whole copy on the disk until a person deals with it.
 (`worktree.sparsePaths`). A folder the work needs is brought back inside the copy with
 `git sparse-checkout add <folder>`, never concluded absent from the repository.
 
-## Your decisions, at the start and at the end
+## Your decisions, as you work and at the end
 
-**A tab owns the decisions of its work: it opens them at its start and sweeps them at its end.**
+**A tab owns the decisions of its work: it reads their answers as it goes and sweeps them at its end.**
 The person should never have to ask what their agents are waiting on, nor answer a question the
 work already settled.
 
-**At the start**, the plugin's decisions panel opens by itself, beside the transcript, as soon as
-decisions wait for the person on the objective this working copy works on: when the session starts,
-at the end of a later turn once the tab has taken up work whose objective has some, and on the
-sheet of every decision the tab files. A close by the person holds for that tab only. Nothing is
-asked; where no panel can be drawn, `/cs:decisions-panel` prints the same cards.
-
-**In between**, before each phase, step or item of its work, a tab that filed decisions reads the
+**As you work**, before each phase, step or item of its work, a tab that filed decisions reads the
 answers it got and applies them: `decision-sheet.md` § Read your answers at every step. A subject
 carrying an answer nobody applied refuses to close.
 

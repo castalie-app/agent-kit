@@ -168,12 +168,9 @@ export function touchedBy(tool, args) {
  *   keysOf: (touched: Touched) => string[],
  *   forget: (keys: string[]) => Promise<void>,
  *   refresh: () => void,
- *   verbOf?: (tool: string) => unknown,
- *   touchedOf?: (tool: string, args: Record<string, unknown> | undefined) => any,
- * }} of `verbOf` and `touchedOf` say which calls are writes and what each one touched —
- *   `writeVerbOf` and `touchedBy` when left out; the decisions panel hands its own.
+ * }} of
  */
-export function burstOf({ after, delayMs, keysOf, forget, refresh, verbOf = writeVerbOf, touchedOf = touchedBy }) {
+export function burstOf({ after, delayMs, keysOf, forget, refresh }) {
   /** @type {{ cancel: () => void } | null} */
   let armed = null;
   /** @type {Promise<void>} */
@@ -189,9 +186,9 @@ export function burstOf({ after, delayMs, keysOf, forget, refresh, verbOf = writ
      * @returns {boolean}
      */
     wrote(tool, args) {
-      if (verbOf(tool) === null) return false;
+      if (writeVerbOf(tool) === null) return false;
 
-      const touched = touchedOf(tool, args);
+      const touched = touchedBy(tool, args);
       const keys = touched === null ? [] : keysOf(touched);
       // Forgets are queued in the order the writes landed, and the refresh waits for the
       // last of them: a read between a write and its forget would serve the state from

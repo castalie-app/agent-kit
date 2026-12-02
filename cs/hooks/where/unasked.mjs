@@ -1,5 +1,4 @@
-// Whether a pane of the plugin may open without being asked: one switch per machine, over every
-// pane at once.
+// Whether the plugin's pane may open without being asked: one switch per machine.
 
 /**
  * The variable that holds the switch, read from the environment Claude Code started with — the
@@ -13,10 +12,9 @@ export const PANES_OFF = "off";
 
 /**
  * True unless the switch reads `off`: unset, empty or any other value leaves every pane as it has
- * always been. `off` stops the drawing alone — the strategy pane, the decisions cards and the sheet
- * of a decision this session files no longer open by themselves — while `/cs:okr-panel` and
- * `/cs:decisions-panel` still open them, and everything the module does besides drawing goes on:
- * a settled decision still reaches the agent at the next prompt.
+ * always been. `off` stops the drawing alone — the strategy pane no longer opens by itself — while
+ * `/cs:okr-panel` still opens it, and everything the module does besides drawing goes on: a
+ * settled decision still reaches the agent at the next prompt.
  *
  * Read at each decision to open, never once at load: a setting changed in the user settings holds
  * from the next start of Claude Code, without anything else to reload.

@@ -30,11 +30,11 @@ const isOnPaneSurface = <E extends Record<'surface', RenderSurface>>(
  * does not exist as far as the run is concerned. Everything else hangs off that bind:
  * with no host, every hook passes straight through.
  *
- * The events it hooks without a matcher are handed on to `also`, the plugin's other pane: the
- * engine takes one such hook per event and per plugin.
+ * Two of the events it hooks without a matcher are handed on to `also`, the plugin's other part:
+ * the engine takes one such hook per event and per plugin.
  *
  * @param on the engine's registrar
- * @param also the other pane, told of `session.start`, `tool.call`, `turn.complete` and `/clear`
+ * @param also the other part, told of `session.start` and `tool.call`
  */
 export function register(on: On, also: Companion = NO_COMPANION) {
   let host: Host | null = null
@@ -305,8 +305,6 @@ export function register(on: On, also: Companion = NO_COMPANION) {
       closePane: pane => $.ui.close(pane),
       listCommands: () => $.command.list(),
       registerCommand: spec => $.command.register(spec),
-      focus: (requestId, key) => $.ui.focus({ requestId, key }),
-      submitPrompt: text => $.prompt.submit({ text }),
       panesSetting: () => $.env.get('CASTALIE_PANES'),
     }
 
@@ -494,7 +492,6 @@ export function register(on: On, also: Companion = NO_COMPANION) {
 
   on('command.run', { command: ['clear', 'resume'] }, async ($, e, next) => {
     const result = await next(e)
-    await also.cleared().catch(() => undefined)
 
     if (host !== null) {
       if (isPaneOpen) await closePane(host)
@@ -522,8 +519,8 @@ export function register(on: On, also: Companion = NO_COMPANION) {
   })
 
   on('tool.call', async ($, e, next) => {
-    // What the call answered, as the model read it: the other pane opens a decision this session
-    // just filed by the id its answer carries. Absent where the call was refused or threw.
+    // What the call answered, as the model read it: the other part remembers a decision this
+    // session just filed by the id its answer carries. Absent where the call was refused or threw.
     let said: Said | undefined
     try {
       const result = await next(e)
@@ -549,7 +546,7 @@ export function register(on: On, also: Companion = NO_COMPANION) {
       }
 
       try {
-        also.called(String(e.tool), e as unknown as Record<string, unknown>, said)
+        also.called(String(e.tool), said)
       } catch (error) {
         host?.uiLog(`décisions : ${error instanceof Error ? error.message : String(error)}`)
       }
@@ -558,12 +555,6 @@ export function register(on: On, also: Companion = NO_COMPANION) {
 
   on('turn.complete', ($, e, next) => {
     if (host !== null) void followTheFile(host).catch(() => undefined)
-
-    try {
-      also.turnEnded()
-    } catch {
-      // the other pane's own concern: its failure never ends this turn's hook
-    }
 
     return next(e)
   })
