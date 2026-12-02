@@ -15,13 +15,14 @@
 // It never blocks a session: a missing or unreadable file injects nothing and exits 0.
 
 import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const source = join(here, "..", "instructions", "shared-conventions.md");
 
-try {
+/** What the hook prints, or null when there is nothing to inject. */
+export function conventionsOutput() {
   const text = readFileSync(source, "utf8").replace(/\r\n/g, "\n");
   // From the first rule to the last shared section. "What the hand-back is not" is guidance
   // for the skills that already print a delivery report, not for every turn.
@@ -32,11 +33,19 @@ try {
     const context = "The Castalie kit's shared conventions (instructions/shared-conventions.md), "
       + "in force in every session of every project that uses it, inside a skill or not. "
       + "Shown cut short, as a saved file? Read that file whole before your first reply.\n\n" + body;
-    process.stdout.write(JSON.stringify({
+    return JSON.stringify({
       hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: context },
-    }));
+    });
   }
-} catch {
-  // Nothing to inject; the session starts as it would have.
+  return null;
 }
-process.exit(0);
+
+// Compared by name: a plugin folder reached through a junction has two paths and one name.
+if (basename(process.argv[1] ?? "") === "shared-conventions.mjs") {
+  try {
+    const output = conventionsOutput();
+    if (output) process.stdout.write(output);
+  } catch {
+    // Nothing to inject; the session starts as it would have.
+  }
+}

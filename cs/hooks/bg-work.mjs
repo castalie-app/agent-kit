@@ -31,7 +31,7 @@
 
 import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 
 const HELD_AT_MOST = 8;                                    // the row has a budget, and shows "+n"
@@ -135,7 +135,7 @@ function sessionOf(event) {
 // one too, so both open on nothing. `/clear` is the one reason read: same id, new subject,
 // nothing kept. An entry with no session at all was written before the field existed and is
 // dropped: nobody can say whose it is.
-function keepThisSessionsOnly(event) {
+export function keepThisSessionsOnly(event) {
   const root = workingCopyRoot(event.cwd || process.cwd());
   if (!root) return;
   const file = join(root, ".cs", "work.json");
@@ -218,6 +218,9 @@ function main(event) {
   } catch { /* no cache yet */ }
 }
 
+// Compared by name: a plugin folder reached through a junction has two paths and one name.
+// Imported by session-start.mjs, it plays nothing by itself.
+if (basename(process.argv[1] ?? "") === "bg-work.mjs") {
 let input = "";
 process.stdin.setEncoding("utf8");
 process.stdin.on("data", (chunk) => { input += chunk; });
@@ -226,3 +229,4 @@ process.stdin.on("end", () => {
   try { main(JSON.parse(input)); } catch { /* a hook on the write path never breaks the write */ }
   process.exit(0);
 });
+}

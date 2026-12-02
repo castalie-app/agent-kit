@@ -131,6 +131,11 @@ jobs:
       - name: The kit turns PowerShell's update notice off on Windows, once
         run: node --test cs/bin/powershell-quiet.test.mjs
 
+      # The browser servers start at the first need: the tools come from the copy the pinned version
+      # left, and the session sees no difference when the server does start.
+      - name: The browser servers start at the first need
+        run: node --test cs/bin/lazy-mcp.test.mjs
+
       # French typography as a script: the no-break spaces inside « » and before : ; ! ?, put in
       # place on a decision's text before it is sent, with code, links and URLs left alone.
       - name: plain-french puts the no-break spaces in place
