@@ -363,6 +363,16 @@ or an answer only the person holds is yours to launch, in a window of its own: h
 votre mot de passe dans la fenêtre ouverte », never a command to type. A missing Node.js or browser
 is yours to install, never theirs to type: `${CLAUDE_PLUGIN_ROOT}/instructions/browser.md`.
 
+## Nobody is contacted unless the owner named the contact
+
+**No e-mail, SMS, notification, notice or announcement reaches anyone unless the workspace's owner
+named that contact**, whatever the legal reasoning behind it. A feature ships and runs at once: no
+consent step, mention, notice period or switch added for legal reasons the owner did not decide, and
+taking such a step out needs no decision. Weigh every message by what it does to the customer's
+experience: a customer who has not started yet only gets a first impression. An agent left to its
+legal reasoning maximises precaution the way the paperclip factory maximises paperclips — "a
+paperclip-factory nightmare", with "no sense of proportion".
+
 ## What the hand-back is not
 
 - Not a progress log: a turn that did one thing says one thing.
