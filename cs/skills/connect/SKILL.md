@@ -134,7 +134,7 @@ once. Say which one they get in the line after success.
   the work handed back to its session, the reminders after a pull request or a merge, the sweep
   of agent copies, the automatic continue after a usage limit. A skill runs when the agent chooses
   it; a hook runs without being asked, and only a plugin installs one;
-- **the panes** (`/where`, the decisions and OKR panels), **the `cs` command and the scripts of
+- **the pane** (`/where`, the OKR panel), **the `cs` command and the scripts of
   `bin/`**, **the plugin's MCP servers** (browser, `castalie-files`) and **its sub-agents**.
 
 Someone who wants any of these installs the plugin (`claude plugin marketplace add

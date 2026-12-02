@@ -4,7 +4,6 @@ import type {
   McpToolResult,
   PaneCloseArgs,
   PaneOpenArgs,
-  PromptSubmitResult,
   TimerCall,
   ToolInfo,
   UiOpenResult,
@@ -72,46 +71,32 @@ export type Host = {
   /** `$.command.register`; rejects a name already taken, the plugin's own skill included. */
   registerCommand: (spec: CommandSpec) => Promise<unknown>
 
-  /** `$.ui.focus`: the ring of one of the plugin's panes onto an element it drew there. */
-  focus: (requestId: string, key: string) => Promise<unknown>
-
-  /** `$.prompt.submit`: a turn of its own for the session's model, once the session is idle. */
-  submitPrompt: (text: string) => Promise<PromptSubmitResult>
-
   /** `$.env.get("CASTALIE_PANES")`: `off` keeps every pane from opening unasked (`unasked.mjs`). */
   panesSetting: () => Promise<string | undefined>
 }
 
-/**
- * What another pane of the plugin asks to be told of the events this pane hooks without a
- * matcher. The engine takes one such hook per event and per plugin, so the second pane cannot
- * hook them itself: this pane's hooks hand them on, each call wrapped so the other pane's
- * failure never becomes this one's.
- */
 /** What a settled tool call answered: the text the model read, and whether it was an error. */
 export type Said = { text?: string; isError?: boolean }
 
+/**
+ * What another part of the plugin asks to be told of the events this pane hooks without a
+ * matcher. The engine takes one such hook per event and per plugin, so that part cannot hook
+ * them itself: this pane's hooks hand them on, each call wrapped so the other's failure never
+ * becomes this one's.
+ */
 export type Companion = {
   /** `session.start`, in an interactive session that draws: the host this pane bound. */
   started: (engine: Host, cwd: string) => Promise<void>
 
   /**
-   * `tool.call`, once the call settled: the tool's full name, its own arguments, and what it
-   * answered as the model read it — absent where the call was refused or threw.
+   * `tool.call`, once the call settled: the tool's full name, and what it answered as the model
+   * read it — absent where the call was refused or threw.
    */
-  called: (tool: string, args: Record<string, unknown>, said?: Said) => void
-
-  /** `turn.complete`. */
-  turnEnded: () => void
-
-  /** `/clear` or `/resume`, once the engine ran it. */
-  cleared: () => Promise<void>
+  called: (tool: string, said?: Said) => void
 }
 
-/** No other pane: what the strategy pane hands on to when registered alone. */
+/** No other part: what the strategy pane hands on to when registered alone. */
 export const NO_COMPANION: Companion = {
   started: async () => undefined,
   called: () => undefined,
-  turnEnded: () => undefined,
-  cleared: async () => undefined,
 }

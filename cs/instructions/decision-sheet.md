@@ -4,8 +4,11 @@ There is one way for an agent to ask a person anything: `decision_create`, a **d
 the work it blocks. It lands in the person's inbox (`/decisions`), they answer it in a click, a
 sentence or by voice, and Castalie applies the answer to that work at once.
 
-**The sheet keeps three things, and nothing else**, on the screen, in the decisions panel and when
-a session poses it in the conversation:
+**Open it on the web as soon as it is filed**: the `url` that `decision_create` returns, in the default
+browser of the person at the keyboard (`shared-conventions.md`, « A decision is read and answered on
+the web »). Nothing of it is drawn in the terminal.
+
+**The sheet keeps three things, and nothing else**:
 
 1. **the title**, the question;
 2. **the description**, written by you at three depths: an explanation in 100, in 250 and in 500
@@ -443,7 +446,7 @@ Correct and file again; never work around a refusal by changing the complexity a
 decision waits: it lands at the end of the 500-word level, which it may take up to 550 words. A fact that
 overturns it is a new sheet, by `decision_supersede`. A question the
 work settled on its own is withdrawn with `decision_cancel` and its reason, at the latest when the
-tab that filed it ends its work (`shared-conventions.md` § Your decisions, at the start and at the
+tab that filed it ends its work (`shared-conventions.md` § Your decisions, as you work and at the
 end).
 
 ## Two complete sheets
