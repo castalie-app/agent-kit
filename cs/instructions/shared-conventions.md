@@ -235,6 +235,13 @@ sub-agent never waits on a background task or a monitor of its own — nothing r
 runs its commands in the foreground. A tab or a window the person has to watch hands the follow-up
 to them: open one only when they ask for it. A tab is always opened through the project's own launcher, with the project's colours and profile, never by a bare terminal command (`wt new-tab`, `start`); a project without a launcher opens it in the terminal profile the person uses, never a colourless default and never with `NO_COLOR` set.
 
+**One build at a time, run by the session that delegates.** A sub-agent writes, reviews, commits
+and pushes. It never compiles, never runs a test suite or a gate, never releases or publishes,
+whatever the skill it plays says: it stops before that step and hands back its branch, its head and
+the tests to run. Once the branches are in, the delegating session assembles them, builds and tests
+once, sends each failure back to the agent that wrote it, then merges and releases. It waits for
+all of them; one that is late goes with the next batch.
+
 **An LLM judge runs as an agentic batch on the subscription, never as a traditional batch.** A
 bench's judge or reference, a judge of production answers, a merge gate that judges, labelling, a
 backfill, a re-judgment of past verdicts: each runs on Claude Code's subscription, either by the
