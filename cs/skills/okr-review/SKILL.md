@@ -65,7 +65,8 @@ better with another one; if the user asks for a different one, say which you use
   objectives it walks through, each with its draft in four sections (`progress_md` « Avancement »,
   `demands_md` « Mes demandes », `biases_md` « Mes parti pris », `shares_md` « Mes partages ») and
   `submitted`, the summary (`opening_md` « Vue d'ensemble du trimestre », `closing_questions_md`
-  « Mes questions au CODIR »), and `wizard_url` for the screen and for each objective's step.
+  « Mes questions au CODIR »), with `closing_questions_check` measuring the questions already
+  written against the rule below, and `wizard_url` for the screen and for each objective's step.
 - `mcp__castalie__codir_meeting_schedule` — `meeting_date` (`yyyy-MM-dd`): schedules a CODIR
   meeting of the workspace, as the review screen's calendar does. A date already scheduled answers
   `already_scheduled: true` and changes nothing. Only on a date the person gave.
@@ -75,7 +76,11 @@ better with another one; if the user asks for a different one, say which you use
   review does not walk through, `review_submitted` for a review already handed in,
   `meeting_not_scheduled` for a date that is not one of the meetings.
 - `mcp__castalie__codir_review_save_summary` — `meeting_date`, `opening_md` and
-  `closing_questions_md`, both texts sent every time, for the caller only.
+  `closing_questions_md`, both texts sent every time, for the caller only. The questions follow the
+  rule of *The questions to the committee* below; out of it the server refuses and writes nothing:
+  `closing_questions_not_questions` (`statement` quotes the first sentence that is not a question),
+  `closing_questions_too_many`, `closing_questions_too_long`, each with `message`, `characters`,
+  `max_characters`, `questions` and `max_questions`.
 
 ## Pinned first, the rest in one line
 
@@ -157,12 +162,42 @@ screen is where the text lands: the person never copies anything by hand.
    the others should know: ask them. These three are theirs; never invent a demand or a decision.
 3. Write a draft once the person approves it, with `codir_review_save_draft`, sending the four
    sections and the `meeting_date`. Then the summary, with `codir_review_save_summary` for the same
-   meeting: the quarter's overview, and the questions the person puts to the committee.
+   meeting: the quarter's overview, and the questions the person puts to the committee, checked
+   first as *The questions to the committee* says.
 4. Hand back the `wizard_url` of the review. The person rereads it on the screen, and **submits it
    there, themselves**: no verb submits a review, and none is to be looked for.
 
 A review that comes back `submitted: true` is handed in: show it, never rewrite it. A
 `review_submitted` refusal is reported as such, not worked around.
+
+### The questions to the committee
+
+« Mes questions au CODIR » is what the committee is asked to settle, printed in the meeting's
+booklet. The server holds it to one rule, the screen's too:
+
+- **1 to 3 questions.** More dilutes the meeting; none asks the committee nothing.
+- **Each one ONE interrogative sentence, ending with « ? »,** addressed to the committee. Every
+  sentence of the section ends with « ? ». Context, figures, a paragraph of explanation: refused.
+  The alternatives may sit inside the question (« Faut-il A, B ou C ? »), or as a list after a
+  colon, the last item closing on « ? ».
+- **Three quarters of a page at most** in the booklet: 2,500 characters, spaces included, read off
+  `max_characters` rather than remembered.
+
+Before calling `codir_review_save_summary`, check the text yourself, and fix it with the person:
+
+1. **Turn every statement into a question.** « Le marché espagnol ralentit, nous devons décider du
+   calendrier » becomes « Reportons-nous l'ouverture de l'Espagne au T2 ? ». What the person wrote
+   as context goes to the overview or to an objective's « Mes demandes », never into this section.
+2. **Keep three at most**: the ones only the committee can settle. Offer the person to move the
+   others to « Mes demandes » of the objective they concern.
+3. **Tighten what runs over** 2,500 characters: one sentence per question, the alternatives named
+   in a few words, no preamble.
+4. Show the person the questions as they will be printed, and save only what they approve.
+
+A refusal still comes back? Read its `message`, fix the sentence `statement` quotes, show the
+person again: never send the same text twice. Questions written before the rule
+(`closing_questions_check.conforms: false`) stay as they are while untouched: say so in one line
+and offer to rewrite them; send them back unchanged when the person declines.
 
 ## Discipline
 
