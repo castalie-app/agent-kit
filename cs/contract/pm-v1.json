@@ -1225,7 +1225,7 @@
     {
       "name": "codir_review_get_context",
       "kind": "read",
-      "description": "The authenticated person's CODIR review for one meeting, as the review wizard (/Strategy/CodirReview/Wizard) shows it: the meeting_date it is written for, the workspace's scheduled meetings (most recent first) and next_meeting_date (the next one from today on; null when none is scheduled — then ask the person the date of the next CODIR meeting and call codir_meeting_schedule), the period holding the meeting, hands_over (the meeting is held in the second half of its period, so the next quarter's objectives are walked too), the objectives the review walks through in the wizard's order (the person's pinned objectives, else those they own for the period), each with its draft in four markdown sections (progress_md « Avancement », demands_md « Mes demandes », biases_md « Mes parti pris », shares_md « Mes partages ») and whether it is submitted, then the summary (opening_md « Vue d'ensemble du trimestre », closing_questions_md « Mes questions au CODIR »). A submitted review is locked, and no verb submits: submitting stays the person's own gesture. Refused with not_codir_member, invalid_meeting_date, meeting_not_scheduled or period_not_found.",
+      "description": "The authenticated person's CODIR review for one meeting, as the review wizard (/Strategy/CodirReview/Wizard) shows it: the meeting_date it is written for, the workspace's scheduled meetings (most recent first) and next_meeting_date (the next one from today on; null when none is scheduled — then ask the person the date of the next CODIR meeting and call codir_meeting_schedule), the period holding the meeting, hands_over (the meeting is held in the second half of its period, so the next quarter's objectives are walked too), the objectives the review walks through in the wizard's order (the person's pinned objectives, else those they own for the period), each with its draft in four markdown sections (progress_md « Avancement », demands_md « Mes demandes », biases_md « Mes parti pris », shares_md « Mes partages ») and whether it is submitted, then the summary (opening_md « Vue d'ensemble du trimestre », closing_questions_md « Mes questions au CODIR », with closing_questions_check measuring it against codir_review_save_summary's rule: characters, max_characters, questions, max_questions, conforms, error). A submitted review is locked, and no verb submits: submitting stays the person's own gesture. Refused with not_codir_member, invalid_meeting_date, meeting_not_scheduled or period_not_found.",
       "params": [
         {
           "name": "meeting_date",
@@ -1305,7 +1305,7 @@
     {
       "name": "codir_review_save_summary",
       "kind": "write",
-      "description": "Write the authenticated person's CODIR review summary for one meeting: opening_md « Vue d'ensemble du trimestre » (the wizard's first step) and closing_questions_md « Mes questions au CODIR » (its last step), in markdown. Both are written as given (left out or empty clears it), so pass both, starting from codir_review_get_context's text. Nothing is submitted. Refused with no_meeting_scheduled, meeting_not_scheduled, invalid_meeting_date.",
+      "description": "Write the authenticated person's CODIR review summary for one meeting: opening_md « Vue d'ensemble du trimestre » (the wizard's first step) and closing_questions_md « Mes questions au CODIR » (its last step), in markdown. Both are written as given (left out or empty clears it), so pass both, starting from codir_review_get_context's text. « Mes questions au CODIR » follows one rule, the wizard's too: 1 to 3 questions addressed to the committee, each ONE interrogative sentence ending with « ? » (a statement or an exposé is refused), and 2,500 characters at most, spaces included: three quarters of an A4 page of the printed booklet. Empty is accepted; a text already stored and passed back unchanged is kept as it is. Out of the rule nothing is written: closing_questions_not_questions (statement quotes the first sentence that is not a question), closing_questions_too_many, closing_questions_too_long, each with message, characters, max_characters, questions, max_questions. Nothing is submitted. Refused with no_meeting_scheduled, meeting_not_scheduled, invalid_meeting_date.",
       "params": [
         {
           "name": "opening_md",
@@ -1317,7 +1317,7 @@
           "name": "closing_questions_md",
           "type": "string",
           "required": false,
-          "description": "« Mes questions au CODIR »."
+          "description": "« Mes questions au CODIR »: 1 to 3 questions, each one interrogative sentence ending with « ? », 2,500 characters at most."
         },
         {
           "name": "meeting_date",
