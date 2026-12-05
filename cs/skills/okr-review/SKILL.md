@@ -180,8 +180,19 @@ A review that comes back `submitted: true` is handed in: show it, never rewrite 
 **Every section of the review holds a limit the server enforces: 400 characters, spaces
 included**, read off `max_characters` rather than remembered: the four sections of each objective,
 the overview and the questions. Members used to hand in three pages per meeting; the committee
-reads short texts. Before saving, count each section yourself, and tighten what runs over with
-the person: one idea per sentence, the figure rather than its story, no preamble. A section
+reads short texts.
+
+**The limit asks the person to synthesise, not the agent to trim.** What the committee wants is
+the person's own judgement: what they think, what they decided, what they need, in the few
+sentences they would say out loud around the table. It does not want generated prose cut down to
+size. So never draft a long text and shorten it, never pad a thin one, and never write a section
+the person has not thought through: when they have not said what they think, ask them, then write
+it in their words. Generated filler reads as such even under 400 characters: an inventory of
+everything that happened, balanced hedges, the figure the committee already sees told again, a
+closing sentence that says nothing. Leave it out.
+
+Before saving, count each section yourself, and tighten what runs over with the person: one idea
+per sentence, the figure rather than its story, no preamble. A section
 written before the limit (`conforms: false`) stays as it is while untouched: send it back
 unchanged unless the person rewrites it.
 
