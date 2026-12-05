@@ -65,19 +65,24 @@ better with another one; if the user asks for a different one, say which you use
   objectives it walks through, each with its draft in four sections (`progress_md` « Avancement »,
   `demands_md` « Mes demandes », `biases_md` « Mes parti pris », `shares_md` « Mes partages ») and
   `submitted`, the summary (`opening_md` « Vue d'ensemble du trimestre », `closing_questions_md`
-  « Mes questions au CODIR »), with `closing_questions_check` measuring the questions already
-  written against the rule below, and `wizard_url` for the screen and for each objective's step.
+  « Mes questions au CODIR »), with `sections_check` (each draft section), `opening_check` and
+  `closing_questions_check` measuring what is already written against the rules below, and
+  `wizard_url` for the screen and for each objective's step.
 - `mcp__castalie__codir_meeting_schedule` — `meeting_date` (`yyyy-MM-dd`): schedules a CODIR
   meeting of the workspace, as the review screen's calendar does. A date already scheduled answers
   `already_scheduled: true` and changes nothing. Only on a date the person gave.
 - `mcp__castalie__codir_review_save_draft` — `objective_id`, `meeting_date` and the four sections,
   in markdown, for the **authenticated caller only**. Each section is written as given: one left
-  out is cleared, so always send the four. Answers `objective_not_in_review` for an objective the
+  out is cleared, so always send the four. A section over the limit of *Short sections* below is
+  refused and nothing is written: `progress_too_long`, `demands_too_long`, `biases_too_long` or
+  `shares_too_long`, with `section`, `message`, `characters`, `max_characters` and
+  `refused_sections`. Answers `objective_not_in_review` for an objective the
   review does not walk through, `review_submitted` for a review already handed in,
   `meeting_not_scheduled` for a date that is not one of the meetings.
 - `mcp__castalie__codir_review_save_summary` — `meeting_date`, `opening_md` and
   `closing_questions_md`, both texts sent every time, for the caller only. The questions follow the
-  rule of *The questions to the committee* below; out of it the server refuses and writes nothing:
+  rule of *The questions to the committee* below, the overview the limit of *Short sections*; out
+  of them the server refuses and writes nothing: `opening_too_long`,
   `closing_questions_not_questions` (`statement` quotes the first sentence that is not a question),
   `closing_questions_too_many`, `closing_questions_too_long`, each with `message`, `characters`,
   `max_characters`, `questions` and `max_questions`.
@@ -170,6 +175,16 @@ screen is where the text lands: the person never copies anything by hand.
 A review that comes back `submitted: true` is handed in: show it, never rewrite it. A
 `review_submitted` refusal is reported as such, not worked around.
 
+### Short sections
+
+**Every section of the review holds a limit the server enforces: 400 characters, spaces
+included**, read off `max_characters` rather than remembered: the four sections of each objective,
+the overview and the questions. Members used to hand in three pages per meeting; the committee
+reads short texts. Before saving, count each section yourself, and tighten what runs over with
+the person: one idea per sentence, the figure rather than its story, no preamble. A section
+written before the limit (`conforms: false`) stays as it is while untouched: send it back
+unchanged unless the person rewrites it.
+
 ### The questions to the committee
 
 « Mes questions au CODIR » is what the committee is asked to settle, printed in the meeting's
@@ -180,8 +195,8 @@ booklet. The server holds it to one rule, the screen's too:
   sentence of the section ends with « ? ». Context, figures, a paragraph of explanation: refused.
   The alternatives may sit inside the question (« Faut-il A, B ou C ? »), or as a list after a
   colon, the last item closing on « ? ».
-- **Three quarters of a page at most** in the booklet: 2,500 characters, spaces included, read off
-  `max_characters` rather than remembered.
+- **The limit of every section**: 400 characters, spaces included, read off `max_characters`
+  rather than remembered.
 
 Before calling `codir_review_save_summary`, check the text yourself, and fix it with the person:
 
@@ -190,7 +205,7 @@ Before calling `codir_review_save_summary`, check the text yourself, and fix it 
    as context goes to the overview or to an objective's « Mes demandes », never into this section.
 2. **Keep three at most**: the ones only the committee can settle. Offer the person to move the
    others to « Mes demandes » of the objective they concern.
-3. **Tighten what runs over** 2,500 characters: one sentence per question, the alternatives named
+3. **Tighten what runs over** the limit: one sentence per question, the alternatives named
    in a few words, no preamble.
 4. Show the person the questions as they will be printed, and save only what they approve.
 
