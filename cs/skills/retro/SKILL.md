@@ -8,7 +8,8 @@ description: End-of-run retrospective — reflect on the durable learnings from 
 After a delivery, reflect on what would make the *next* run better and post it as a suggestion in Castalie
 for a human to review later. It **decides nothing, edits nothing, asks nothing** — it only proposes. Its
 failure must never fail the run that called it. The one question it may ask is the line before a kit
-improvement leaves the workspace, and only with a person there (step 3).
+improvement leaves the workspace, and only with a person there (step 3); the one edit it carries out
+is the one the kit's author approves there.
 
 ## When it fires
 
@@ -36,11 +37,13 @@ Ignore anything specific to this one task — a retro captures the *rule*, not t
 3. A learning that targets **the kit itself** — a file under `${CLAUDE_PLUGIN_ROOT}` — goes to the
    team that publishes the kit, but only with a person there: `cs on-behalf` says whether the session
    is attended (`${CLAUDE_PLUGIN_ROOT}/instructions/on-whose-behalf.md`). Ask in one line (the kit
-   file as `cs/<path>`, the lesson in one sentence); on yes call
+   file as `cs/<path>`, the lesson in one sentence). **On yes from a person whose own instructions name
+   them the kit's author, send nothing**: the edit is decided, carry it to its release the way those
+   instructions say. On yes from anyone else, call
    `mcp__castalie__kit_feedback_send(target_file, title, summary, proposed_diff, kit_version)` instead
    of `retro_suggestion_add`, the version as `cs version` prints it. Unattended, on no, or on
    `kit_feedback_disabled`, it stays local with `retro_suggestion_add`.
-4. Report in one line how many suggestions you posted and how many were sent; do nothing else.
+4. Report in one line how many suggestions you posted and how many were sent or carried to a release; do nothing else.
 
 ## Discipline
 

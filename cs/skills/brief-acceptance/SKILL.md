@@ -1,6 +1,6 @@
 ---
 name: brief-acceptance
-description: Replay a delivered brief as its customer would, before it closes — each user story on the running product, each Given/When/Then criterion with a verdict written back, the gaps coded on one pull request through the acceptance queue, a disproportionate gap put to the person in charge, and the brief accepted only when the replay conforms. Fires when a brief enters Acceptance (its last spec closed), on "recette du brief", "le brief est-il vraiment livré ?", "accept brief <id>". Its fix pull request ships through the host's own merge and release path without asking anyone; it ends on feature_brief_accept or on a decision filed for the person in charge.
+description: Replay a delivered brief as its customer would, before it closes — each user story on the running product, each Given/When/Then criterion with a verdict written back, the gaps coded on one pull request through the acceptance queue, a larger gap taken as a spec when the brief leaves one option and put to the person in charge otherwise, and the brief accepted only when the replay conforms. Fires when a brief enters Acceptance (its last spec closed), on "recette du brief", "le brief est-il vraiment livré ?", "accept brief <id>". Its fix pull request ships through the host's own merge and release path without asking anyone; it ends on feature_brief_accept, on a spec the brief waits for, or on a decision filed for the person in charge.
 allowed-tools: Bash, Read, Edit, Write, Glob, Grep, Skill, mcp__castalie__whoami, mcp__castalie__feature_brief_get, mcp__castalie__feature_spec_get, mcp__castalie__feature_brief_acceptance_pick, mcp__castalie__feature_brief_acceptance_release, mcp__castalie__feature_brief_set_acceptance_test_status, mcp__castalie__feature_brief_update_user_story, mcp__castalie__feature_brief_accept, mcp__castalie__acceptance_open, mcp__castalie__acceptance_add_remark, mcp__castalie__acceptance_list, mcp__castalie__acceptance_close, mcp__castalie__decision_create, mcp__castalie__decision_list, mcp__castalie__decision_get, mcp__castalie__decision_mark_applied
 ---
 
@@ -50,7 +50,9 @@ it and closes the brief in one call. What the server cannot do is the replay —
    replay behind** when the repository has an end-to-end harness: the Given, the When and the Then
    written as a test there, so the next change that breaks it is caught before a customer sees it.
 4. **Judge each gap, without a threshold.** What is missing gets finished when finishing it is in
-   proportion to the need. When finishing would build far more than the gap is worth, or when the
+   proportion to the need. An option that alone keeps the brief's target within its scope is taken, as
+   a spec under the brief (`feature-spec create --feature <briefId>`) when it exceeds this pull
+   request. Otherwise, when finishing would build far more than the gap is worth, or when the
    ground contradicts the brief (the story no longer makes sense, the criterion is wrong), do not code
    and do not decide: file a decision on the brief, `decision_create(subject_kind="feature_brief",
    subject_id=<brief>, escalation_reason="private_knowledge")` — what the need really is belongs to
@@ -63,7 +65,8 @@ it and closes the brief in one call. What the server cannot do is the replay —
    (`acceptance_open` with `feature_brief_id` — the server re-enters the brief's open pass rather than
    opening a second one), one remark per gap, one commit per remark, one pull request, released by the
    environment's own release step. When it is served, replay the criteria that failed and rewrite their
-   verdicts. Repeat until everything conforms or only the decisions of the person in charge remain.
+   verdicts. Repeat until everything conforms or only a spec of step 4 or the decisions of the person
+   in charge remain. A spec remains: release the claim and say what the replay waits for, as in step 2.
 6. **Apply the answers** — before each step, not only on `--continue` (`decision-sheet.md` § Read
    your answers at every step; a brief carrying an answer nobody applied refuses to close).
    `decision_list(scope=subject,
@@ -92,7 +95,7 @@ it and closes the brief in one call. What the server cannot do is the replay —
 ## Report
 
 Two lines, then the link to the brief's page (`brief.url` from `feature_brief_get`): the verdict — accepted,
-or with its decision filed for the person in charge, or with its release follow-up scheduled — and the count of criteria passed, not applicable and failed.
+or waiting for the spec that closes its gap, or with its decision filed for the person in charge, or with its release follow-up scheduled — and the count of criteria passed, not applicable and failed.
 The detail lives on the page, where the verdicts are.
 
 ## Hand back
