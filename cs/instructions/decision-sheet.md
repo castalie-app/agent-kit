@@ -356,6 +356,11 @@ charge, walking the tree in the order above, and the workspace owner only when n
 anywhere in it — the worst inbox to land in. Name someone only when you know the work is theirs
 and the tree does not say so.
 
+**Where the owner filters what reaches the workspace's leader** (`workspace_decision_filter_get`),
+address the competent team leader from the start: a robot's or a plain member's sheet goes to them
+anyway, money above the floor included, and they pass it on. `leader_filter` in the answer says who
+has it: never reassign it to the leader yourself.
+
 ## A recurring question carries a `dedupe_key`
 
 A question your run asks again every month (a model price, a licence renewal) carries a
