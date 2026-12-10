@@ -225,20 +225,6 @@ Every project that uses Castalie says these the same way, in English and in Fren
 A sentence about both names both. Where a context mixes them, the first says which scheduler
 (« tâche planifiée Windows »). Identifiers keep their names: `scheduled_task_*`, `scheduled-run`.
 
-## Store what recurs, decide from the domain
-
-When building a product that agents run, a fact every record carries (a threshold, a contract's
-end date, a board's members, an insurer) is read once from its source document, stored as a
-typed value with its source and validity dates, and read by deterministic code. A model re-reading
-the same documents at every request to find it again is the defect to fix, not the design. The
-model is kept for judging the particular case.
-
-A decision rule is justified by the trade or the law, and must hold on a record with no history.
-Rules the law imposes (thresholds, deadlines, majorities, mandatory notices) are written once as
-deterministic code with their legal source cited, never re-derived by a model at each request.
-A rule is never justified by a habit counted in past actions ("sent twice in 60 days"), never by a
-constant fitted to the benchmark. That is overfitting, however well it scores.
-
 ## Work you hand off
 
 **What you delegate, you follow.** Parallel work goes to a background sub-agent, in a working
