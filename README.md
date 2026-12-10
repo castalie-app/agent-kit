@@ -496,7 +496,8 @@ what is left in `register.ts` is the binding itself.
 
 An agent that needs a person files a decision (`decision_create`) and opens its Castalie page in the
 person's default browser, right away (`instructions/shared-conventions.md`). Nothing is drawn in the
-terminal: no panel, no card, no question dialog. The reply names the decision with its link.
+terminal: no panel, no card, no question dialog. The reply names the decision with its link. A person
+who asks for their pending decisions in the conversation reads and answers them there instead.
 
 **And the answer comes back.** The decisions a copy filed are kept in the plugin's store; at the
 person's next prompt each one settled since is handed to the model beside the prompt, with the
@@ -616,7 +617,8 @@ it shows you in one line what would leave (the kit file, the diagnosis, the chan
 kit, the kit version) and sends it to the team that publishes the kit only if you answer yes. Never
 your code, your files or your data: the server refuses a change that names a path outside the kit.
 It is listed on your instance's "Where does my data go" page, where your administrator can switch it
-off.
+off. When your own instructions name you the kit's author, nothing is sent: your edit is carried to
+its release.
 
 The first pass finishes by **writing** a retrospective — what worked, what was awkward, the
 questions it could not answer, your suggestions — about the onboarding process itself. It is
@@ -663,7 +665,7 @@ Eighteen skills that take a need from idea to shipped, each driven by the Castal
 | `feature-brief` | Frame a business need into a brief — problem, vision, user stories, success criteria. |
 | `feature-spec` | Turn a brief into a technical spec — explore your codebase, design, phases, risks, acceptance tests. Its summary is a tree of claims read in a minute, and the choices that are yours land in your « Décisions » inbox, on the point they change. |
 | `feature-implement` | Implement a spec autonomously in your repo, phase by phase, then ship it through your own merge and release. |
-| `brief-acceptance` | Replay a delivered brief as its customer would: a verdict per criterion, the gaps fixed on one PR, the owner asked about the disproportionate ones, and the brief accepted only when it conforms. |
+| `brief-acceptance` | Replay a delivered brief as its customer would: a verdict per criterion, the gaps fixed on one PR, a larger one taken as a spec when the brief leaves one option and put to the person in charge otherwise, and the brief accepted only when it conforms. |
 | `feature-followup` | Replay a delivered spec's checks in production and reschedule the next horizon. |
 | `decision-resume` | Pick the work back up once a person has answered an agent's decision: play a robot's resume, answer a reader who asked for more context, or resume one decision by its id. Never answers in a person's place. |
 | `sql-cleaning` | Every week, drop the tables a delivery retired but could not remove: each removal script declared in Castalie, once nothing reads its tables and the change that retired them is served and fifteen days old, proved on a throwaway database, played on every database through the channel your team declares, stamped played — or handed to a person as a ticket when you declare no channel. |

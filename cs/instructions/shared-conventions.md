@@ -132,13 +132,14 @@ render it.
   again. A gesture is never a decision (`human_action_is_not_a_decision`): a session nobody watches
   puts it on a ticket waiting for a person — `bug_set_requires_human` with the gesture as the reason,
   or `bug_create` assigned to the person in charge when the work has no ticket — never on a sheet.
-- **A decision is read and answered on the web, never on a terminal screen.** Right after
+- **A decision is read and answered on the web.** Right after
   `decision_create` answers, open the `url` it returned in the default browser of the person at the
   keyboard: `Start-Process '<url>'` on Windows, `open '<url>'` on macOS, `xdg-open '<url>'` on Linux.
   Once per decision, never in the kit's own browser, and never when nobody is watching, when the
   decision is addressed to someone else, or when no browser opens on the person's machine: the link in
-  the reply is then enough. The same gesture shows a decision the person asks to see; their inbox is
-  the `page_url` of `decision_list(scope=mine, status=pending)`. Never pose a decision with
+  the reply is then enough. One exception: a person who asks for their pending decisions in the
+  conversation gets them there, never in the browser: `decision_list(scope=mine, status=pending)`,
+  each sheet in the reply, its answer through `decision_answer`. Otherwise, never pose a decision with
   `AskUserQuestion`, never draw its cards, its descriptions or a panel in the terminal. The verdict
   then holds the question in bold, one sentence of context, what you recommend, and the link, nothing more:
   `> **J'ai besoin de vous : fusionner la correction de la TVA ?** La décision est ouverte dans votre navigateur : <lien>.`

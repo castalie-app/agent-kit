@@ -79,7 +79,7 @@ real path. A lesson about product code is not a retro target: `REFUTED`, reason 
 reported as <ticket> », after `/cs:report`. A lesson aimed at the kit's own files (the plugin
 cache, which the next update overwrites) is retargeted to the host's own file when it is about this
 team's work; otherwise `REFUTED`, reason « a kit file: it reaches the kit's publisher through
-`retro`, attended (`kit_feedback_send`) ».
+`retro`, attended (`kit_feedback_send`, or its author's own release) ».
 
 ## 2. Verify every claim before writing it
 

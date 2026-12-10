@@ -6,7 +6,8 @@ sentence or by voice, and Castalie applies the answer to that work at once.
 
 **Open it on the web as soon as it is filed**: the `url` that `decision_create` returns, in the default
 browser of the person at the keyboard (`shared-conventions.md`, « A decision is read and answered on
-the web »). Nothing of it is drawn in the terminal.
+the web »). Nothing of it is drawn in the terminal, unless the person asks for their decisions in
+the conversation (same rule).
 
 **The sheet keeps three things, and nothing else**:
 

@@ -21,7 +21,7 @@ guess.
 ## What to produce
 
 A single reply, four short sections. No tool calls beyond reading files to ground the answer,
-applying the edits of section 4, and the one send of step 5. No action plan for the original task,
+applying the edits of section 4, and step 5. No action plan for the original task,
 no offer to continue, no apology.
 
 ### 1. What actually happened
@@ -58,7 +58,7 @@ The deliverable. Concrete diffs the user can approve or reject. Targets, in orde
 
 Both live in the kit, which you do not edit: `${CLAUDE_PLUGIN_ROOT}` is a build output, and a fix
 written there lasts one workstation, until the next update. A kit edit is sent to the team that
-publishes the kit — step 5.
+publishes the kit, or released by its author — step 5.
 
 3. **The client's `CLAUDE.md`** — last resort, cross-cutting rules only.
 
@@ -81,11 +81,15 @@ needs a fix, never "none".
 
 ### 5. A kit edit goes to the team that publishes the kit
 
+**When the person's own instructions name them the kit's author, send nothing**: their edit is
+decided, carry it to its release the way those instructions say. That release is part of the
+analysis: the hard rule above does not stop it.
+
 Only when the edit targets the kit itself — a skill, an instruction, an agent, a hook or the
 contract, a file under `${CLAUDE_PLUGIN_ROOT}`. A cause in the client's `CLAUDE.md` or their own code
 proposes nothing here.
 
-Send it in the same turn, and report it in one line: the kit file as `cs/<path under the plugin
+For anyone else, send it in the same turn, and report it in one line: the kit file as `cs/<path under the plugin
 root>`, the diagnosis in one sentence, the size of the diff. That is everything that leaves: the
 diff and the summary name kit paths and kit wording only — never a file, a path, a name or a value
 from the client's repository.
