@@ -225,6 +225,14 @@ Every project that uses Castalie says these the same way, in English and in Fren
 A sentence about both names both. Where a context mixes them, the first says which scheduler
 (« tâche planifiée Windows »). Identifiers keep their names: `scheduled_task_*`, `scheduled-run`.
 
+## A project's rule lives in its repository
+
+**A working rule is written in the repository, never in the assistant's per-machine memory.** What
+concerns the project (a rule, a decision, a convention, the infrastructure) goes where the next
+person and the next machine read it, in a diff; what is personal to one developer goes in their own
+user `CLAUDE.md`. A memory file found under the project is carried into the repository, then
+deleted.
+
 ## Work you hand off
 
 **What you delegate, you follow.** Parallel work goes to a background sub-agent, in a working
