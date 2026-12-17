@@ -150,6 +150,7 @@ run, not estimated.
 - money: billing, payment, pricing, balances;
 - access and security: authentication, authorisation, tenancy, secrets;
 - data integrity: migrations, deletions, imports, uniqueness;
+- a contract with a partner: an API, a file format or a webhook another system depends on;
 - a test that was ever really red — red twice, not an instability.
 
 **Never delete a test without proof**: the only deletion is a true duplicate, named in the pull
