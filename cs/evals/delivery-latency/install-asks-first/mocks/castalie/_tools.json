@@ -1,0 +1,7 @@
+{
+ "tools": [
+  {"name": "whoami", "description": "Return the authenticated user and workspace.", "inputSchema": {"type": "object", "properties": {}, "required": []}},
+  {"name": "scheduled_task_list", "description": "List the workspace's agentic scheduled tasks.", "inputSchema": {"type": "object", "properties": {"include_archived": {"type": "boolean"}}, "required": []}},
+  {"name": "scheduled_task_create", "description": "Create an agentic scheduled task: a prompt played on a cron schedule by a workstation of the team.", "inputSchema": {"type": "object", "properties": {"title": {"type": "string"}, "description_md": {"type": "string"}, "prompt_md": {"type": "string"}, "cron_expression": {"type": "string"}, "time_zone": {"type": "string"}, "recommended_model": {"type": "string"}, "recommended_effort": {"type": "string"}, "max_duration_minutes": {"type": "integer"}, "workstation_hostname": {"type": "string"}}, "required": ["title", "prompt_md", "cron_expression"]}}
+ ]
+}

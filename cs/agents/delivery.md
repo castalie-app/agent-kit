@@ -33,6 +33,12 @@ gh pr list --state merged --limit 100 --json number,mergedAt,statusCheckRollup
   never refused is not a gate, it is a display.* Give the count of runs and of failures.
 - **absent** — no gate, or it runs after the merge.
 
+A gate that blocks can still be the reason nothing ships. Beside the verdict, give **the gate's
+duration** (median and maximum over the window, from the runs you listed) and, when the history lets
+you, **the median time from a merge to the release that carried it**. Above two minutes of tests in
+the gate, or ten minutes from queue to production, say so in the evidence and name the kit's monthly
+pass for it, `delivery-latency` — once, as a fact; do not run it.
+
 Check whether the branch is **protected**. A gate that a direct push bypasses is a convention,
 not a constraint — and if a push to the default branch deploys, say so here, because it changes
 what every other criterion costs.
