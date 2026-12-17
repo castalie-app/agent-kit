@@ -221,6 +221,26 @@ channel the host declares — or handed to a person as a ticket when it declares
 Cost: about 0.5 to 2 $ a pass at API price; most weeks find nothing. A workspace owner installs it
 with `/cs:sql-cleaning --install`.
 
+## The monthly delivery latency every workspace can install
+
+`delivery-latency`: last month's latency from queue to production and each test stage's duration,
+against their targets (10 minutes median, under 2 minutes of tests in the gate and in the
+pre-release barrier); when one is missed, one measured pull request that moves never-red and slow
+tests to the night, fixes or sets aside flaky ones with a ticket, and targets the gate on the diff —
+never a test deleted without its named duplicate.
+
+| Field | Value |
+|---|---|
+| title | `Keep delivery under 10 minutes` |
+| cron | `0 6 3 * *` (the 3rd, 06:00), time zone the workspace's |
+| model, effort | `claude-opus-5-5`, `medium` |
+| maximum duration | 90 minutes |
+| workstation | the one that holds the delivery chain, when a workstation runs it |
+| prompt | `Run /cs:delivery-latency in <owner/name>.` |
+
+Cost: about 2 to 8 $ a pass at API price. A member proposes it with `/cs:delivery-latency --install`,
+which creates it only on the person's formal answer.
+
 ## The monthly instruction bench every workspace can install
 
 `instruction-bench --monthly`: files the month's session moments as situations (a moment of a real
