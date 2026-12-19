@@ -8,9 +8,9 @@ import { basename, dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { worktreeAdds } from "./worktree-pool-command.mjs";
-import { callerOf, giveBack, PoolError, poolState, readRegister, runPool, take } from "./worktree-pool.mjs";
+import { callerOf, giveBack, PoolError, poolState, readRegister, resume, runPool, take } from "./worktree-pool.mjs";
 import { poolOf, readPool, slotNumber, slotPath } from "./worktree-settings.mjs";
-import { gitDirOf, sweepRepo } from "./worktree-sweep.mjs";
+import { defaultRemoteBranch, gitDirOf, ignoredWork, poolSeenAt, sweepRepo } from "./worktree-sweep.mjs";
 
 const HOUR = 3_600_000;
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -23,12 +23,12 @@ function write(root, path, body) {
 }
 
 /** A remote, a main checkout that commits `declaration` on its default branch, and an empty Claude folder. */
-function fixture(declaration = { pool: { size: 2 } }) {
+function fixture(declaration = { pool: { size: 2 } }, branch = "main") {
   const base = realpathSync.native(mkdtempSync(join(tmpdir(), "cs-pool-")));
   const main = join(base, "app");
   const configDir = join(base, "claude");
   mkdirSync(join(configDir, "sessions"), { recursive: true });
-  git(base, "init", "-q", "--bare", "-b", "main", join(base, "remote.git"));
+  git(base, "init", "-q", "--bare", "-b", branch, join(base, "remote.git"));
   git(base, "clone", "-q", join(base, "remote.git"), main);
   for (const [k, v] of [["user.email", "t@example.test"], ["user.name", "t"], ["gc.auto", "0"]]) git(main, "config", k, v);
   write(main, ".gitignore", "bin/\n.env\n");
@@ -36,12 +36,23 @@ function fixture(declaration = { pool: { size: 2 } }) {
   if (declaration) write(main, ".castalie/worktrees.json", JSON.stringify(declaration));
   git(main, "add", "-A");
   git(main, "commit", "-qm", "base");
-  git(main, "push", "-q", "origin", "main");
-  git(main, "remote", "set-head", "origin", "main");
+  git(main, "push", "-q", "origin", `HEAD:${branch}`);
+  git(main, "remote", "set-head", "origin", branch);
   // The test's own process stands for the session that takes.
-  const options = { configDirs: [configDir], env: {}, pid: process.pid };
+  const options = { configDirs: [configDir], env: {}, pid: process.pid, minFreeBytes: 0 };
   const session = (pid, cwd, extra = {}) => writeFileSync(join(configDir, "sessions", `${pid}.json`), JSON.stringify({ pid, sessionId: `s-${pid}`, procStart: "1", cwd, name: `tab-${pid}`, ...extra }));
   return { base, main, configDir, options, session, slot: (n) => join(base, `app-wt${n}`) };
+}
+
+/** The server moves, unknown to the main checkout: `change` edits a second clone, which pushes. */
+function elsewhere(f, change, branch = "main") {
+  const other = mkdtempSync(join(f.base, "other-"));
+  git(f.base, "clone", "-q", join(f.base, "remote.git"), other);
+  change(other);
+  git(other, "add", "-A", "-f");
+  git(other, "-c", "user.email=t@example.test", "-c", "user.name=t", "commit", "-qm", "moved");
+  git(other, "push", "-q", "origin", branch);
+  return git(other, "rev-parse", "HEAD");
 }
 
 const DEAD = 999_999;
@@ -57,6 +68,7 @@ const stateOf = (f, n, extra = {}) => poolState(f.main, { ...f.options, ...extra
 test("the declaration: a size, a name carrying {n}, or an explicit no", () => {
   assert.equal(readPool("{}"), null);
   assert.equal(readPool(null), null);
+  assert.match(readPool('{"pool": {"size": 2},}').invalid, /not a JSON object/);
   assert.deepEqual(readPool('{"pool": false}'), { off: true });
   assert.deepEqual(readPool('{"pool": {"size": 8}}'), { size: 8, name: "{repo}-wt{n}" });
   for (const bad of [{ size: 0 }, { size: 65 }, { size: "8" }, { size: 2.5 }, {}, 8, { size: 2, name: "fixed" }, { size: 2, name: "../{n}" }, { size: 2, name: "a/{n}" }, { size: 2, name: "{n}-{n}" }]) {
@@ -81,18 +93,14 @@ test("take creates, then reuses, always on the default branch of the server; the
   assert.throws(() => giveBack(f.main, "1", f.options), (e) => e instanceof PoolError && /pushed nowhere/.test(e.message));
   git(first.path, "push", "-q", "origin", "feat/x");
   assert.equal(poolOf(f.main, "origin/main").size, 2);
-  // Meanwhile the default branch moved on the server, unknown to this clone.
-  const other = join(f.base, "other");
-  git(f.base, "clone", "-q", join(f.base, "remote.git"), other);
-  write(other, "src/new.js", "1\n");
-  git(other, "add", "-A");
-  git(other, "-c", "user.email=t@example.test", "-c", "user.name=t", "commit", "-qm", "moved");
-  git(other, "push", "-q", "origin", "main");
+  // Meanwhile the server moves, the number with it, unknown to this clone.
+  const moved = elsewhere(f, (other) => { write(other, "src/new.js", "1\n"); write(other, ".castalie/worktrees.json", '{"pool": {"size": 3}}'); });
 
   assert.equal(giveBack(first.path, undefined, f.options).n, 1);
   const again = take(f.main, f.options);
   assert.equal(again.n, 1, "the copy given back, not a second one");
-  assert.equal(git(again.path, "rev-parse", "HEAD"), git(other, "rev-parse", "HEAD"));
+  assert.equal(again.size, 3, "the number the server declares now");
+  assert.equal(git(again.path, "rev-parse", "HEAD"), moved);
   assert.ok(existsSync(join(again.path, "src", "new.js")));
   assert.equal(git(f.main, "rev-parse", "--verify", "-q", "feat/x").length, 40, "the branch itself is kept");
 });
@@ -133,7 +141,13 @@ test("a copy with a modified file, a new file, or a commit pushed nowhere is nei
   assert.equal(readFileSync(join(f.slot(1), "src", "app.js"), "utf8"), "changed\n");
   assert.ok(existsSync(join(f.slot(2), "draft.md")));
   assert.equal(git(f.slot(3), "rev-parse", "HEAD"), sha);
-  for (const n of ["1", "2", "3"]) assert.throws(() => giveBack(f.main, n, f.options), /stays held/);
+  for (const n of ["1", "2", "3"]) assert.throws(() => giveBack(f.main, n, f.options), /stays as it is/);
+  // Whoever finishes the work takes the copy as it is.
+  const back = resume(f.main, "1", { ...f.options, label: "finish" });
+  assert.equal(back.holds, "1 file not committed");
+  assert.equal(readFileSync(join(f.slot(1), "src", "app.js"), "utf8"), "changed\n");
+  assert.match(stateOf(f, 1).why, /« finish »/);
+  assert.throws(() => resume(f.main, "1", { ...f.options, pid: process.ppid }), /is held by/);
 });
 
 test("who holds a copy: a live session, a session open in it, a forgotten one after a day, nobody once it ended", () => {
@@ -148,13 +162,82 @@ test("who holds a copy: a live session, a session open in it, a forgotten one af
   f.session(process.pid, join(f.slot(1), "src"));
   assert.match(stateOf(f, 1, { now: Date.now() + 25 * HOUR }).why, /is open in it/, "a session open in it holds it, registered or not");
   assert.equal(take(f.main, f.options).n, 2);
-  // The same pid, another process: the entry is dead.
+  // A session open in a copy holds it against another's give-back, registered or not.
+  assert.throws(() => giveBack(f.main, "1", { ...f.options, pid: process.ppid }), /is held by tab-/);
+  // The same pid, another process: the entry is dead. Its file not seen: nothing says so, it is held.
   f.session(process.pid, f.main, { procStart: "2" });
   const file = join(f.main, ".git", "cs-worktree-pool.json");
   const register = JSON.parse(readFileSync(file, "utf8"));
   register.slots[2] = { pid: process.pid, procStart: "1", since: new Date().toISOString() };
   writeFileSync(file, JSON.stringify(register));
   assert.equal(stateOf(f, 2).state, "free");
+  rmSync(join(f.configDir, "sessions", `${process.pid}.json`));
+  assert.equal(stateOf(f, 2).state, "taken");
+});
+
+test("an ignored file the default branch now tracks is never overwritten", () => {
+  const f = fixture();
+  take(f.main, f.options);
+  write(f.slot(1), "bin/plan.md", "MY WORK\n");
+  elsewhere(f, (other) => write(other, "bin/plan.md", "theirs\n"));
+  git(f.main, "fetch", "-q");
+  assert.throws(() => giveBack(f.main, "1", f.options), /stays as it is/);
+  assert.equal(readFileSync(join(f.slot(1), "bin", "plan.md"), "utf8"), "MY WORK\n");
+  orphan(f, 1);
+  assert.equal(take(f.main, f.options).n, 2, "git refuses copy 1, the next one is given");
+  assert.equal(readFileSync(join(f.slot(1), "bin", "plan.md"), "utf8"), "MY WORK\n");
+  const refused = take(f.main, f.options);
+  assert.equal(refused.states[0].state, "blocked");
+});
+
+test("a creation killed half-way is made again, and a full disk creates nothing", () => {
+  const f = fixture({ pool: { size: 1 } });
+  assert.match(take(f.main, { ...f.options, minFreeBytes: Number.MAX_SAFE_INTEGER }).states[0].why, /not created: the disk has/);
+  git(f.main, "worktree", "add", "-q", "--detach", "--lock", "--reason", "initializing", f.slot(1), "origin/main");
+  rmSync(join(f.slot(1), "src"), { recursive: true });
+  const file = join(f.main, ".git", "cs-worktree-pool.json");
+  const entry = { pid: process.pid, since: new Date().toISOString(), creating: true };
+  writeFileSync(file, JSON.stringify({ slots: { 1: { ...entry, preparing: process.pid } } }));
+  assert.equal(take(f.main, f.options).full, true, "the command that creates it is still running");
+  writeFileSync(file, JSON.stringify({ slots: { 1: { ...entry, preparing: DEAD } } }));
+  const got = take(f.main, f.options);
+  assert.equal(got.n, 1);
+  assert.ok(existsSync(join(got.path, "src", "app.js")));
+  assert.equal(readRegister(f.main).slots[1].creating, undefined);
+});
+
+test("a default branch of another name is asked of the server, and a name that reads as an option is refused", () => {
+  const f = fixture({ pool: { size: 1 } }, "develop");
+  git(f.main, "remote", "set-head", "origin", "--delete");
+  git(f.main, "checkout", "-q", "-b", "feat/mine");
+  write(f.main, ".castalie/worktrees.json", '{"pool": {"size": 50}}');
+  git(f.main, "commit", "-qam", "mine");
+  const got = take(f.main, f.options);
+  assert.deepEqual([got.size, got.branch], [1, "origin/develop"]);
+  assert.equal(got.commit, git(f.main, "rev-parse", "origin/develop"));
+  git(f.main, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/--upload-pack=x");
+  assert.equal(defaultRemoteBranch(f.main), null);
+});
+
+test("a copy with a submodule follows it, and comes back free", () => {
+  const f = fixture({ pool: { size: 1 } });
+  const lib = join(f.base, "lib");
+  const sub = (cwd, ...args) => git(cwd, "-c", "protocol.file.allow=always", "-c", "user.email=t@example.test", "-c", "user.name=t", ...args);
+  mkdirSync(lib);
+  git(lib, "init", "-q", "-b", "main");
+  sub(lib, "commit", "-q", "--allow-empty", "-m", "one");
+  sub(f.main, "submodule", "--quiet", "add", lib, "lib");
+  git(f.main, "commit", "-qam", "lib");
+  git(f.main, "push", "-q", "origin", "main");
+  take(f.main, f.options);
+  sub(f.slot(1), "submodule", "--quiet", "update", "--init");
+  sub(lib, "commit", "-q", "--allow-empty", "-m", "two");
+  sub(join(f.slot(1), "lib"), "fetch", "-q");
+  sub(join(f.main, "lib"), "pull", "-q", "origin", "main");
+  git(f.main, "commit", "-qam", "lib moves");
+  git(f.main, "push", "-q", "origin", "main");
+  giveBack(f.main, "1", f.options);
+  assert.equal(stateOf(f, 1).state, "free");
 });
 
 test("the caller: the session that runs the command, a terminal, or nobody that can be watched", () => {
@@ -163,12 +246,13 @@ test("the caller: the session that runs the command, a terminal, or nobody that 
   assert.equal(callerOf({ env: { CLAUDE_CODE_SESSION_ID: "abc" }, sessions, tty: false }).pid, 42);
   assert.deepEqual(callerOf({ env: {}, tty: true, parent: 5 }), { pid: 5 });
   assert.equal(callerOf({ env: {}, tty: false, parent: 5 }).pid, null, "the shell of one command is not a holder");
+  assert.equal(callerOf({ env: { MSYSTEM: "MINGW64" }, tty: true, parent: 5, platform: "win32" }).pid, null, "nor is Git Bash's relay");
 });
 
 test("a stranger's folder, a copy on a branch touched just now and an unreadable register stop the hand-out; a deleted folder does not", () => {
   const f = fixture();
   write(f.base, "app-wt1/notes.txt", "mine\n");
-  git(f.main, "worktree", "add", "-q", "-b", "by-hand", f.slot(2), "origin/main");
+  git(f.main, "worktree", "add", "-q", "--detach", f.slot(2), "origin/main");
   let got = take(f.main, f.options);
   assert.deepEqual(got.states.map((s) => s.state), ["blocked", "taken"]);
   assert.match(got.states[1].why, /by nobody registered/);
@@ -185,7 +269,7 @@ test("a stranger's folder, a copy on a branch touched just now and an unreadable
 });
 
 test("without a declaration, or with \"pool\": false, nothing is handed out and the sentence says what to commit", () => {
-  for (const [declaration, expected] of [[null, /declares no pool/], [{ pool: false }, /mechanism of its own/], [{ pool: { size: 0 } }, /nobody can read/]]) {
+  for (const [declaration, expected] of [[null, /declares no pool/], [{ pool: false }, /mechanism of its own/], [{ pool: { size: 0 } }, /cannot be read/]]) {
     const f = fixture(declaration);
     assert.throws(() => take(f.main, f.options), expected);
     assert.equal(git(f.main, "worktree", "list").split("\n").length, 1);
@@ -239,19 +323,24 @@ test("the sweep removes an idle copy outside the pool made after the declaration
   const f = fixture();
   const add = (name) => { const p = join(f.base, name); git(f.main, "worktree", "add", "-q", "--detach", p, "origin/main"); return p; };
   const before = add("older");
+  // A copy of the pool that stands elsewhere, behind a link, is still the pool's.
+  mkdirSync(join(f.base, "disk"));
+  symlinkSync(join(f.base, "disk"), f.slot(1), "junction");
+  assert.equal(take(f.main, f.options).n, 1);
+  orphan(f, 1);
   const since = join(f.main, ".git", "cs-worktree-pool.since");
+  rmSync(since, { force: true });
   assert.equal(sweep(f, { now: Date.now() }).extras, 0);
   assert.ok(existsSync(since), "the first pass notes when the declaration was seen");
   // Made before and after, told apart without waiting: the older one a day back.
   const past = new Date(Date.now() - 24 * HOUR);
   utimesSync(join(gitDirOf(before), "commondir"), past, past);
-  writeFileSync(since, new Date(Date.now() - HOUR).toISOString());
+  writeFileSync(since, JSON.stringify({ ...JSON.parse(readFileSync(since, "utf8")), since: new Date(Date.now() - HOUR).toISOString() }));
   const clean = add("clean"), work = add("work"), secret = add("secret"), open = add("open");
   write(clean, "bin/out.dll", "built\n");
   write(work, "draft.md", "new\n");
   write(secret, ".env", "KEY=1\n");
   f.session(process.pid, open);
-  take(f.main, f.options);
 
   const dry = sweep(f, { dryRun: true });
   assert.equal(dry.extras, 1);
@@ -267,6 +356,14 @@ test("the sweep removes an idle copy outside the pool made after the declaration
   assert.match(why.secret, /\.env/);
   assert.equal(why.open, "a session is open in it");
   assert.match(pass.settings.find((s) => s.key.startsWith("pool:")).line, /4 working copies stand outside the pool of 2/);
+  assert.equal(ignoredWork(secret, ["out"]), ".env");
+  rmSync(join(secret, ".env"));
+  write(secret, "bin/hand.bin", "by hand\n");
+  assert.equal(ignoredWork(secret, ["out"]), "bin/", "a repository's own list replaces the usual build folders");
+  // Another name or number starts the count again: copies that were the pool's become older ones.
+  const seen = poolSeenAt(f.main, { size: 2, name: "{repo}-wt{n}" });
+  assert.equal(poolSeenAt(f.main, { size: 2, name: "{repo}-wt{n}" }, { now: LATER }), seen);
+  assert.equal(poolSeenAt(f.main, { size: 2, name: "wt-{n}" }, { now: LATER }), LATER);
 });
 
 test("without a declaration the sweep removes nothing more, and says once that copies pile up", () => {
@@ -297,6 +394,15 @@ test("a worktree add is read in the command, never in a text that mentions one",
     "git commit -F - <<'EOF'\ngit worktree add ../x\nEOF", "# git worktree add ../x", "grep -rn 'git worktree add' .", "git log --grep worktree add",
   ]) assert.deepEqual(paths(quiet), [], quiet);
   assert.deepEqual(paths("cat <<EOF > a\ntext\nEOF\ngit worktree add ../after"), ["after"]);
+  assert.deepEqual(paths("cat > n.md <<\\EOF\ngit worktree add ../x\nEOF"), []);
+  assert.deepEqual(paths("<# \ngit worktree add ../x\n#> git status", { powershell: true }), []);
+  // Where only the shell knows the folder the command runs in, nothing is judged.
+  assert.deepEqual(paths('cd "$(mktemp -d)" && git init && git worktree add ../x'), []);
+  assert.deepEqual(paths('git -C "$SOMEWHERE" worktree add ../x'), []);
+  assert.deepEqual(paths("cd //server/share && git worktree add x"), []);
+  assert.deepEqual(paths('S=../app-wt2; git worktree add --detach "$S"'), ["app-wt2"]);
+  assert.deepEqual(paths("$s = '../app-wt2'\ngit worktree add --detach $s", { powershell: true }), ["app-wt2"]);
+  assert.deepEqual(paths("bash -c 'git worktree add ../x'"), ["x"]);
   assert.deepEqual(paths("git commit -m @'\ngit worktree add ../x\n'@", { powershell: true }), []);
   assert.equal(worktreeAdds("git -C '/d/My App' worktree add ../q", "C:\\r", { platform: "win32" })[0].dir.replace(/\\/g, "/").endsWith("d:/My App"), true);
 });
@@ -318,6 +424,11 @@ test("the guard refuses a copy beyond the pool with the command to use, and is s
   assert.equal(guard(f.main, "EnterWorktree", { name: "x" }).permissionDecision, "deny");
   assert.equal(guard(f.main, "EnterWorktree", { path: f.slot(1) }), null);
   assert.equal(guard(f.main, "Workflow", { script: "agent('x', {isolation: 'worktree'})" }).permissionDecision, "deny");
+  if (process.platform === "win32") {
+    const link = join(f.base, "linked");
+    symlinkSync(f.base, link, "junction");
+    assert.equal(guard(join(link, "app"), "Bash", { command: "git worktree add --detach ../app-wt2 origin/main" }), null, "a copy of the pool, reached through a link");
+  }
   const free = fixture(null);
   assert.equal(guard(free.main, "Bash", { command: "git worktree add ../topic" }), null);
   assert.equal(guard(free.main, "Agent", { isolation: "worktree" }), null);

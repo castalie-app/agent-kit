@@ -82,6 +82,18 @@ try {
   quit();   // cannot promise to ask only once, so do not ask at all
 }
 
+// In a repository that declares a pool, the copy is also held in its register: one command does it all.
+let poolCommand = "";
+try {
+  const { declaredPool, mainCheckoutOf } = await import("../bin/worktree-sweep.mjs");
+  const { command } = await import("../bin/worktree-pool.mjs");
+  const { slotNumber } = await import("../bin/worktree-settings.mjs");
+  const main = mainCheckoutOf(cwd);
+  const pool = main && declaredPool(main);
+  const n = pool?.size ? slotNumber(main, pool, git(cwd, ["rev-parse", "--show-toplevel"]) || cwd) : null;
+  if (n) poolCommand = command(`give-back ${n}`);
+} catch { /* the plain gesture is said */ }
+
 process.stdout.write(JSON.stringify({
   hookSpecificOutput: {
     hookEventName: "Stop",
@@ -92,8 +104,10 @@ process.stdout.write(JSON.stringify({
       + "remote and here — and the working copy is back on the default branch, so that whatever "
       + "hands out working copies can hand this one to the next piece of work. A copy left on a "
       + "delivered branch is one nobody reclaims.\n\n"
-      + "Give it back: delete the remote branch, put the copy on the default branch (detached is "
-      + "fine), delete the local branch. Then stop.\n\n"
+      + (poolCommand
+        ? `Give it back: delete the remote branch, run \`${poolCommand}\`, delete the local branch. Then stop.\n\n`
+        : "Give it back: delete the remote branch, put the copy on the default branch (detached is "
+          + "fine), delete the local branch. Then stop.\n\n")
       + "If this branch is not the one you merged, stop again: this is asked once per session and "
       + "never twice.",
   },

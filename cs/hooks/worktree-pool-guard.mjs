@@ -9,7 +9,8 @@
 // `git worktree add` towards a folder that is not one of the pool's, an agent launched with its own
 // isolated worktree, and EnterWorktree without the path of a copy that exists. Everywhere else: silence.
 //
-// WHAT IT CANNOT SEE: a `git worktree add` inside a script it is not shown. That copy is the sweep's
+// WHAT IT CANNOT SEE: a `git worktree add` inside a script, an isolation written in an agent's own
+// definition or in a saved workflow, a folder only the shell can name. That copy is the sweep's
 // (worktree-sweep.mjs): removed once idle when nothing in it exists nowhere else.
 //
 // stdin:  { tool_name, tool_input, cwd, ... }
@@ -31,11 +32,11 @@ async function copiesMade(tool, input, cwd) {
 
 /** The size of the pool the call goes around, or null when it may go through. */
 async function poolBypassed(copies) {
-  const { mainCheckoutOf, defaultRemoteBranch } = await import("../bin/worktree-sweep.mjs");
-  const { poolOf, slotNumber } = await import("../bin/worktree-settings.mjs");
+  const { declaredPool, mainCheckoutOf } = await import("../bin/worktree-sweep.mjs");
+  const { slotNumber } = await import("../bin/worktree-settings.mjs");
   for (const { dir, path } of copies) {
     const main = mainCheckoutOf(dir);
-    const pool = main && poolOf(main, defaultRemoteBranch(main));
+    const pool = main && declaredPool(main);
     if (pool?.size && !(path && slotNumber(main, pool, path))) return pool.size;
   }
   return null;

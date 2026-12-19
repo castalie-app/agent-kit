@@ -33,12 +33,14 @@
 // (`.castalie/worktrees.json`, worktree-pool.mjs) a copy outside it is judged like an agent's, once it
 // was made AFTER this machine first saw the declaration, and it stays if it holds an ignored file that
 // no build makes. An older copy is counted and named, never removed. Without a declaration nothing more
-// is removed: the copies are counted.
+// is removed: the copies are counted. A copy somebody keeps on purpose, a bench's frozen code for
+// instance, is locked with `git worktree lock`: no pass removes it.
 //
 // WHAT IT NEVER TOUCHES. A copy with a modified or untracked file, with an operation in progress
 // (merge, rebase, cherry-pick), with a commit that exists nowhere else; a copy whose agent wrote to
 // its transcript within the window, or locked by hand (a lock that names no pid); the copy the caller stands in; the main
-// checkout; a copy of the pool; any worktree outside `.claude/worktrees/` when no pool is declared; a copy that holds another worktree; a commit only a branch deleted on the server still
+// checkout; for removal, a copy of the pool, and any worktree outside `.claude/worktrees/` when no pool
+// is declared (step 3 still empties their build outputs); a copy that holds another worktree; a commit only a branch deleted on the server still
 // names (one `ls-remote` per pass says which branches the server has). It removes without `--force`,
 // right after the verdict, so git itself refuses a copy that changed in between. Files git ignores go
 // with the copy they sit in: the repository declared them not worth keeping. When git cannot answer
@@ -286,18 +288,30 @@ export function createdAt(worktreePath) {
 }
 
 /**
- * When this machine first saw the repository declare a pool; noted now unless `note` is false. The
- * copies made before are somebody's, whatever the declaration says: no pass removes one. The note
- * goes when the declaration does.
+ * The pool the repository declares on its default branch (worktree-settings.mjs `readPool`). A
+ * repository whose server names no default branch known here declares nothing: the branch the main
+ * checkout happens to be on is nobody's answer but its own.
  */
-export function poolSeenAt(main, declared, { note = true, now = Date.now() } = {}) {
+export function declaredPool(main, defaultBranch = defaultRemoteBranch(main)) {
+  if (defaultBranch) return poolOf(main, defaultBranch);
+  const remotes = git(main, ["remote"], 30_000);
+  return remotes.ok && !remotes.out ? poolOf(main, null) : null;
+}
+
+/**
+ * Since when this machine has seen the repository declare THIS pool; noted now unless `note` is false.
+ * The copies made before are somebody's, whatever the declaration says: no pass removes one. A new
+ * name or size starts again, since it puts copies that were the pool's outside it; the note goes
+ * when the declaration does.
+ */
+export function poolSeenAt(main, pool, { note = true, now = Date.now() } = {}) {
   const file = join(main, ".git", "cs-worktree-pool.since");
-  if (!declared) { if (note) rmSync(file, { force: true }); return null; }
-  const read = () => { try { return Date.parse(readFileSync(file, "utf8").trim()) || null; } catch { return null; } };
-  const seen = read();
-  if (seen || !note) return seen;
-  try { writeFileSync(file, new Date(now).toISOString(), { encoding: "utf8", flag: "wx" }); return now; }
-  catch { return read(); }
+  if (!pool) { if (note) rmSync(file, { force: true }); return null; }
+  const declared = `${pool.size} ${pool.name}`;
+  const seen = readJson(file, null);
+  if (seen?.declared === declared && Date.parse(seen.since)) return Date.parse(seen.since);
+  if (note) writeJson(file, { since: new Date(now).toISOString(), declared });
+  return now;
 }
 
 /** The administrative folder git keeps for a linked worktree (`.git/worktrees/<name>`). */
@@ -325,9 +339,10 @@ export function lastActivity(worktreePath, gitDir = gitDirOf(worktreePath)) {
 export function defaultRemoteBranch(repo) {
   const remotes = git(repo, ["remote"], 5000).out.split(/\r?\n/).filter(Boolean);
   const remote = remotes.includes("origin") ? "origin" : remotes[0];
-  if (!remote) return null;
+  // The server names its default branch: one that starts with a dash would be read as an option by git.
+  if (!remote || remote.startsWith("-")) return null;
   const declared = git(repo, ["symbolic-ref", "--short", `refs/remotes/${remote}/HEAD`], 5000);
-  if (declared.ok && declared.out) return declared.out;
+  if (declared.ok && declared.out) return declared.out.startsWith(`${remote}/-`) ? null : declared.out;
   for (const name of ["main", "master"]) {
     if (git(repo, ["rev-parse", "--verify", "--quiet", `refs/remotes/${remote}/${name}`], 5000).ok) return `${remote}/${name}`;
   }
@@ -448,7 +463,7 @@ export function classify(entry, {
   if (status.out) return held("uncommitted changes");
 
   const kind = merged ? "merged" : "pushed";
-  return verdict(false, kind, { unlock, kind, idleHours: idle });
+  return verdict(false, kind, { unlock, kind, idleHours: idle, heldKey });
 }
 
 // ── Regenerable build outputs ───────────────────────────────────────────────
@@ -515,7 +530,7 @@ export function regenerableFolders(worktreePath, patterns) {
 export function ignoredWork(worktreePath, patterns) {
   const listed = git(worktreePath, ["ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z"], 300_000);
   if (!listed.ok) return ".";
-  const regexps = [...patterns, ...DEFAULT_REGENERABLE, ...DEPENDENCIES].filter(acceptablePattern).map(patternToRegExp);
+  const regexps = [...patterns, ...DEPENDENCIES].filter(acceptablePattern).map(patternToRegExp);
   for (const entry of listed.out.split("\0").filter(Boolean)) {
     const parts = entry.replace(/\/$/, "").split("/");
     if (!parts.some((_, i) => regexps.some((re) => re.test(parts.slice(0, i + 1).join("/"))) && (i < parts.length - 1 || entry.endsWith("/")))) return entry;
@@ -771,8 +786,9 @@ export function sweepRepo(repo, {
 
     // The copies outside `.claude/worktrees/`: the pool's own, and the others, which are counted
     // always and judged only when the repository declares a pool.
-    const declaredPool = poolOf(main, defaultBranch);
-    const pool = declaredPool?.size ? declaredPool : null;
+    const declaration = declaredPool(main, defaultBranch);
+    const pool = declaration?.size ? declaration : null;
+    const mainPatterns = regenerablePatterns(main);
     const poolSince = poolSeenAt(main, pool, { note: !dryRun, now });
     const isAgentCopy = (w) => inside(w.path, agentRoot) || inside(real(w.path), real(agentRoot));
     const outside = linked.filter((w) => !w.bare && !isAgentCopy(w) && existsSync(w.path) && !(pool && slotNumber(main, pool, w.path)));
@@ -793,8 +809,12 @@ export function sweepRepo(repo, {
       else if (extra && sessionOpenIn(w.path, open)) v = { path: w.path, keep: true, reason: "a session is open in it" };
       else v = { ...classify(w, context), lockReason: w.lockReason };
       if (extra && !v.keep) {
-        const kept = ignoredWork(w.path, [...regenerablePatterns(main).patterns, ...regenerablePatterns(w.path, main).patterns]);
-        if (kept) Object.assign(v, { keep: true, reason: `holds an ignored file no build makes (${shown(kept)})` });
+        const own = regenerablePatterns(w.path);
+        const kept = ignoredWork(w.path, (own.declared ? own : mainPatterns).patterns);
+        if (kept) {
+          Object.assign(v, { keep: true, held: true, reason: `holds an ignored file no build makes (${shown(kept)})` });
+          heldCache.set(w.path, { key: v.heldKey, reason: v.reason });   // not read again every hour while nothing moves
+        }
       }
       if (extra) v.extra = true;
       verdicts.push(v);
@@ -816,7 +836,7 @@ export function sweepRepo(repo, {
 
     // Build outputs: every linked worktree still standing, idle long enough, never the caller's.
     const removedPaths = new Set(verdicts.filter((v) => v.removed || (dryRun && !v.keep)).map((v) => v.path));
-    const { patterns, declared } = regenerablePatterns(main);
+    const { patterns, declared } = mainPatterns;
     const buildFolders = [];
     const scannedFile = join(stateDir, `builds-${key}.json`);
     const scanned = readJson(scannedFile, {});
@@ -860,7 +880,7 @@ export function sweepRepo(repo, {
     result.outside = standing;
     if (pool && standing) {
       result.settings.push({ key: `pool:outside@${pool.size}`, line: `cs worktrees · ${basename(main)}: ${plural(standing, "working copy stands", "working copies stand")} outside the pool of ${pool.size}. \`cs worktrees pool\` names them; a pass removes only those made after the pool was declared.` });
-    } else if (!declaredPool && standing > MANY_COPIES) {
+    } else if (!declaration && standing > MANY_COPIES) {
       result.settings.push({ key: "pool:none", line: `cs worktrees · ${basename(main)}: ${standing} working copies stand outside .claude/worktrees/, and no pass removes those. Declaring { "pool": { "size": 8 } } in .castalie/worktrees.json fixes their number: sessions and agents then take a free copy and give it back (\`cs worktrees help\`).` });
     }
 
@@ -1046,6 +1066,8 @@ const HELP = `cs worktrees — the working copies agents leave behind, given bac
                                             a free copy of the project's pool, put on the default
                                             branch; prints its path. Exit 3 when all are taken,
                                             with who holds what
+                                            --wait <minutes>: for one to come free. --resume <n>:
+                                            that copy as it was left, work included
   cs worktrees give-back [<number or path>] returns it (default: the copy you stand in); refused while
                                             it holds a change not committed or a commit not pushed
   cs worktrees pool      [--json]           every copy of the pool, and the ones outside it
@@ -1058,7 +1080,7 @@ The pool is declared once, in .castalie/worktrees.json on the default branch, so
 everyone: { "pool": { "size": 8 } }. Its copies stand beside the main checkout as <repo>-wt1, -wt2…;
 "name": "wt-{n}" names them otherwise. There, \`git worktree add\` and an agent's own isolation are
 refused, and a pass also removes a copy outside the pool made after the declaration, on the terms
-below. "pool": false says the project has a mechanism of its own.
+below; \`git worktree lock\` keeps one. "pool": false says the project has a mechanism of its own.
 
 Removes a copy under .claude/worktrees/ only when nothing in it exists nowhere else: no modified or
 untracked file, no commit that is on no remote and not already in the default branch, no live agent

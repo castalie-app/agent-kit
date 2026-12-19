@@ -8,13 +8,20 @@ import { isAbsolute, resolve } from "node:path";
 
 /** The text of heredocs and here-strings is data: cut out, so nothing in it reads as a command. */
 function withoutHeredocs(command, powershell) {
-  if (powershell) return command.replace(/@(['"])[^\S\n]*\r?\n[\s\S]*?\r?\n\1@/g, "''");
-  return command.replace(/<<-?[ \t]*(["']?)([\w-]+)\1([^\n]*)\n(?:[\s\S]*?\n)?[ \t]*\2[ \t]*(?=\r?\n|$)/g, "$3");
+  if (powershell) return command.replace(/@(['"])[^\S\n]*\n[\s\S]*?\n\1@/g, "''").replace(/<#[\s\S]*?#>/g, " ");
+  const kept = [];
+  const ends = [];   // the delimiters still open, in order: `cat <<A <<B`
+  for (const line of command.split("\n")) {
+    if (ends.length) { if (line.trim() === ends[0]) ends.shift(); continue; }
+    kept.push(line);
+    for (const m of line.matchAll(/(?<!<)<<-?[ \t]*(?:\\([\w-]+)|(["']?)([\w-]+)\2)/g)) ends.push(m[1] ?? m[3]);
+  }
+  return kept.join("\n");
 }
 
 /** Words grouped by simple command: split on `;`, `&`, `|`, newlines, braces and parentheses outside quotes. */
 export function simpleCommands(command, powershell = false) {
-  const text = withoutHeredocs(String(command || ""), powershell).replace(/\r\n/g, "\n");
+  const text = withoutHeredocs(String(command || "").replace(/\r\n/g, "\n"), powershell);
   const escape = powershell ? "`" : "\\";
   const commands = [];
   let words = [], word = null;
@@ -41,12 +48,19 @@ export function simpleCommands(command, powershell = false) {
   return commands;
 }
 
-/** A folder as the shell spelled it, for Node: `~`, and Git Bash's `/d/…` on Windows. Null when only the shell knows it. */
-function folder(word, dir, platform) {
-  if (word === undefined || /[$`*?]/.test(word)) return null;
-  let path = word.replace(/^~(?=$|[\\/])/, () => homedir());
+/**
+ * A folder as the shell spelled it, for Node: `~`, a variable the same command set, Git Bash's `/d/…`
+ * on Windows. Null when only the shell knows it, and for a network folder: the hook reads a command
+ * nobody has approved yet, and looking at the folder would already open a connection to its server.
+ */
+function folder(word, dir, variables, platform) {
+  if (word === undefined) return null;
+  let path = word.replace(/\$(?:env:)?(?:\{(\w+)\}|(\w+))/g, (all, a, b) => variables.get(a ?? b) ?? all).replace(/^~(?=$|[\\/])/, () => homedir());
+  if (/[$`*?]/.test(path)) return null;
+  if (/^[\\/]{2}/.test(path) && !/^[\\/]{2}/.test(dir || "")) return null;
   if (platform === "win32") path = path.replace(/^\/([a-zA-Z])(?=$|\/)/, "$1:/");
-  return isAbsolute(path) ? resolve(path) : resolve(dir, path);
+  if (isAbsolute(path)) return resolve(path);
+  return dir === null ? null : resolve(dir, path);
 }
 
 const LEADING = /^(?:sudo|env|command|exec|time|nohup|then|do|else|if|while|until|!|[A-Za-z_]\w*=.*)$/;
@@ -56,29 +70,45 @@ const ADD_VALUE = new Set(["-b", "-B", "--reason"]);
 /** `[{ dir, path }]`: where each call runs, and the folder it creates, null when only the shell knows it. */
 export function worktreeAdds(command, cwd, { powershell = false, platform = process.platform } = {}) {
   const found = [];
-  let dir = cwd;
+  const variables = new Map([["HOME", homedir()], ["USERPROFILE", homedir()], ["PWD", cwd]]);
+  let dir = cwd;   // null once a `cd` went where only the shell knows: what follows is not judged
   for (const all of simpleCommands(command, powershell)) {
+    const set = powershell ? (all[1] === "=" && all.length === 3 && /^\$(?:env:)?(\w+)$/.exec(all[0])) : null;
+    if (set) { variables.set(set[1], all[2]); continue; }
+    if (all.every((w, i) => /^[A-Za-z_]\w*=/.test(w) || (i === 0 && w === "export"))) {
+      for (const w of all) if (w.includes("=")) variables.set(w.slice(0, w.indexOf("=")), w.slice(w.indexOf("=") + 1));
+      continue;
+    }
     const first = all.findIndex((w) => !LEADING.test(w));
     if (first < 0) continue;
     const words = all.slice(first);
     if (/^(?:cd|pushd|chdir|sl|Set-Location|Push-Location)$/i.test(words[0])) {
-      dir = folder(words.slice(1).find((w) => !w.startsWith("-")), dir, platform) ?? dir;
+      dir = folder(words.slice(1).find((w) => !w.startsWith("-")) ?? "~", dir, variables, platform);
+      continue;
+    }
+    // A shell started on a command line: that line is read in its turn.
+    const shell = /^(?:.*[\\/])?(?:(ba|z|da)?sh|(pwsh|powershell))(?:\.exe)?$/i.exec(words[0]);
+    if (shell) {
+      const at = words.findIndex((w) => (shell[2] ? /^-c(?:ommand)?$/i : /^-\w*c$/).test(w));
+      if (at > 0 && words[at + 1] && dir !== null) {
+        found.push(...worktreeAdds(shell[2] ? words.slice(at + 1).join(" ") : words[at + 1], dir, { powershell: !!shell[2], platform }));
+      }
       continue;
     }
     if (!/^(?:.*[\\/])?git(?:\.exe)?$/i.test(words[0])) continue;
     let at = dir, i = 1;
     for (; i < words.length && words[i].startsWith("-"); i++) {
-      if (words[i] === "-C") at = folder(words[i + 1], at, platform) ?? at;
+      if (words[i] === "-C") at = folder(words[i + 1], at, variables, platform);
       if (GIT_VALUE.has(words[i])) i++;
     }
-    if (words[i] !== "worktree" || words[i + 1] !== "add") continue;
+    if (words[i] !== "worktree" || words[i + 1] !== "add" || at === null) continue;
     let path;
     for (i += 2; i < words.length; i++) {
       if (ADD_VALUE.has(words[i])) i++;
       else if (!words[i].startsWith("-")) { path = words[i]; break; }
     }
     if (path === undefined) continue;   // with no folder named, git creates nothing
-    found.push({ dir: at, path: folder(path, at, platform) });
+    found.push({ dir: at, path: folder(path, at, variables, platform) });
   }
   return found;
 }

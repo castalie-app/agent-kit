@@ -123,7 +123,8 @@ change you judge risky ships with that risk in the pull-request body, in one sen
 is reverted.
 
 **Whatever merges, the gesture ends with the working copy given back** — the branch gone, on the
-remote and locally, and the copy on the default branch. A merge that stops at the forge's green
+remote and locally, and the copy on the default branch (`cs worktrees give-back` in a repository that
+declares a pool). A merge that stops at the forge's green
 leaves a copy nobody reclaims; a `Stop` hook of the kit says so, once per session.
 
 **Four settings describe what YOUR pipeline does on the far side of the merge**, stored on your

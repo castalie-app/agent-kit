@@ -29,7 +29,7 @@
 //   cs worktrees sparse [--repo <dir>] [--write]
 
 import { spawnSync } from "node:child_process";
-import { lstatSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 
@@ -88,15 +88,15 @@ export function trackedTopLevel(root, ref = "HEAD") {
   return r.ok ? r.out.split("\0").filter(Boolean) : null;
 }
 
-/** A name from the repository as the session may read it: no control or format character, 60 at most. */
-export function shown(name) {
+/** A name from the repository as the session may read it: no control or format character, `max` at most. */
+export function shown(name, max = 60) {
   const clean = String(name).replace(/[\p{C}\p{Zl}\p{Zp}]/gu, "");
-  return clean.length > 60 ? `${clean.slice(0, 59)}…` : clean;
+  return clean.length > max ? `${clean.slice(0, max - 1)}…` : clean;
 }
 
 /** At most eight names, cleaned, then how many more. */
 export function names(list) {
-  const head = list.slice(0, 8).map(shown).join(", ");
+  const head = list.slice(0, 8).map((n) => shown(n)).join(", ");
   return list.length > 8 ? `${head} and ${list.length - 8} more` : head;
 }
 
@@ -219,7 +219,7 @@ export function settingsFindings(root, ref = "HEAD", name = basename(root)) {
   const worktreesText = fileAt(root, ref, WORKTREES_FILE);
   const pool = readPool(worktreesText);
   if (pool?.invalid) {
-    findings.push({ key: `pool:invalid@${ref}`, line: `cs worktrees · ${name}: .castalie/worktrees.json on ${ref} declares a pool nobody can read — ${pool.invalid}. No working copy is handed out until it is fixed.` });
+    findings.push({ key: `pool:invalid@${ref}`, line: `cs worktrees · ${name}: .castalie/worktrees.json on ${ref} cannot be read — ${pool.invalid}. No working copy is handed out until it is fixed.` });
   }
   const state = sparseState({ tracked: trackedTopLevel(root, ref), worktreesText, settingsText: committedSettings });
   if (state.declared && !state.inSync) {
@@ -240,13 +240,21 @@ export const MANY_COPIES = 20;
 const caseless = process.platform === "win32" || process.platform === "darwin";
 const samePath = (a, b) => (caseless ? resolve(a).toLowerCase() === resolve(b).toLowerCase() : resolve(a) === resolve(b));
 
+/** A path with its links resolved, as far up as it exists: a copy not created yet has a real place too. */
+function realPlace(path) {
+  const full = resolve(path);
+  try { return realpathSync.native(full); } catch { return dirname(full) === full ? full : join(realPlace(dirname(full)), basename(full)); }
+}
+
 /**
  * `.castalie/worktrees.json`'s `pool`: null when the file declares none, `{ off: true }` for
  * `"pool": false` (a project with a mechanism of its own), `{ invalid }` with the reason, else
  * `{ size, name }`. A name carries `{n}` once, and `{repo}` stands for the main checkout's folder.
  */
 export function readPool(text) {
-  const pool = parseJson(text).value?.pool;
+  const parsed = parseJson(text);
+  if (parsed.invalid) return { invalid: "the file is not a JSON object" };
+  const pool = parsed.value?.pool;
   if (pool === undefined || pool === null) return null;
   if (pool === false) return { off: true };
   if (!plainObject(pool)) return { invalid: "`pool` is not an object" };
@@ -272,9 +280,11 @@ export function slotPath(main, pool, n) {
   return join(dirname(main), pool.name.replace("{repo}", () => basename(main)).replace("{n}", String(n)));
 }
 
-/** The number, 1 to `size`, of the copy `path` is — or null for any other folder. */
+/** The number, 1 to `size`, of the copy `path` is, reached through a link or not, or null for any other folder. */
 export function slotNumber(main, pool, path) {
   for (let n = 1; n <= pool.size; n++) if (samePath(slotPath(main, pool, n), path)) return n;
+  const place = realPlace(path);
+  for (let n = 1; n <= pool.size; n++) if (samePath(realPlace(slotPath(main, pool, n)), place)) return n;
   return null;
 }
 

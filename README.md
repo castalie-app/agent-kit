@@ -308,21 +308,26 @@ the file while dying, thirty seconds after the new one had written to it.
 
 The number is read there and nowhere else, so it is the same for every user and no branch raises it
 for itself. The copies stand beside the main checkout, `<repo>-wt1` to `<repo>-wt8`; `"name": "wt-{n}"`
-names them otherwise. Setup writes this file in a repository that starts; a repository without it works
-as it did, and `"pool": false` says the project has a mechanism of its own.
+names them otherwise. Setup writes this file, with 8, in a repository that declares nothing and has no
+working copy beside its checkout yet (`--no-worktree-pool` skips it); it takes effect once committed. A
+repository without it works as it did, and `"pool": false` says the project has a mechanism of its own.
 
 - `cs worktrees take --for "invoices"` hands out a free copy, put on the default branch as the server
   has it, and prints its path. A session and a sub-agent take one the same way, and two takers at the
   same instant never get the same.
+  `--wait 30` waits for one when all are taken; `--resume 3` takes copy 3 as it was left, work included.
 - `cs worktrees give-back 3` returns it once its work is pushed. The copy of a session that ended
-  comes back by itself.
+  comes back by itself, and so does one that holds nothing and where nobody moved for a day.
 - `cs worktrees pool` shows each copy, who holds it and for what, and the copies outside the pool.
 
-A copy with a file not committed, or a commit on no remote, is neither handed out nor reset. When
-every copy is taken, `take` creates nothing: it prints who holds what. And a hook refuses the copy that
+A copy with a file not committed, or a commit on no remote, is neither handed out nor reset, and one
+made or moved by hand is left alone for two hours. When every copy is taken, `take` creates nothing: it
+prints who holds what. Nor does it create one with less than 5 GB left on the disk. And a hook refuses the copy that
 goes around the pool: `git worktree add` towards another folder, an agent launched with its own
-isolation, EnterWorktree without a path. The refusal carries the command to use. A script that calls
-`git worktree add` inside is not seen by it: that copy is the sweep's, below.
+isolation, EnterWorktree without a path. The refusal carries the command to use. It does not see a
+script that calls `git worktree add`, nor an isolation written in an agent's own definition: those
+copies are the sweep's, below. One that must stay, a bench's frozen code for instance, is locked with
+`git worktree lock`.
 
 ## The copies your agents leave behind
 
@@ -345,7 +350,7 @@ the first hook run schedules on its own (Task Scheduler on Windows, launchd on m
   held 30 of them); never the lock of an agent still at work, nor one written by hand;
 - in a repository that declares a pool, removes on the same terms a copy outside it, wherever it
   stands, when it was made after the machine first saw the declaration and holds no ignored file that
-  a build does not make; an older one is counted and named, never removed;
+  no build or install makes; an older one is counted and named, never removed;
 - says once when a repository without a pool holds more than 20 copies outside `.claude/worktrees/`,
   which no pass removes: on 19 December 2026 one held 420 that way, 217 GB, and every pass had
   answered « 0 agent copies removed »;
