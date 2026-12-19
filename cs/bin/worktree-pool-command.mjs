@@ -55,7 +55,7 @@ export function simpleCommands(command, powershell = false) {
  */
 function folder(word, dir, variables, platform) {
   if (word === undefined) return null;
-  let path = word.replace(/\$(?:env:)?(?:\{(\w+)\}|(\w+))/g, (all, a, b) => variables.get(a ?? b) ?? process.env[a ?? b] ?? all).replace(/^~(?=$|[\\/])/, () => homedir());
+  let path = word.replace(/\$(env:)?(?:\{(\w+)\}|(\w+))/gi, (all, env, a, b) => variables.get(a ?? b) ?? variables.session(a ?? b, env) ?? all).replace(/^~(?=$|[\\/])/, () => homedir());
   if (/[$`*?]/.test(path)) return null;
   if (/^[\\/]{2}/.test(path) && !/^[\\/]{2}/.test(dir || "")) return null;
   if (platform === "win32") path = path.replace(/^\/([a-zA-Z])(?=$|\/)/, "$1:/");
@@ -74,6 +74,11 @@ export function worktreeAdds(command, cwd, { powershell = false, platform = proc
   const found = [];
   const stack = [];
   const variables = new Map([["HOME", homedir()], ["USERPROFILE", homedir()], ["PWD", cwd]]);
+  // The session's own variables, unless the command gives the name a value this reading cannot know.
+  const assigned = new Set([...String(command).matchAll(/\b(?:for|foreach|read|declare|local|typeset|set)\b[\s(]+(?:-\w+\s+)*\$?(\w+)/gi)].map((m) => m[1]));
+  for (const m of String(command).matchAll(/\$(\w+)\s*=(?!=)/g)) assigned.add(m[1]);
+  // Two shells, two spellings: `$NAME` in Bash, in its exact case, `$env:NAME` alone in PowerShell.
+  variables.session = (name, env) => (powershell ? !!env : !env && !assigned.has(name) && Object.keys(process.env).includes(name)) ? process.env[name] : undefined;
   let dir = cwd;   // null once a `cd` went where only the shell knows: what follows is not judged
   for (const all of simpleCommands(command, powershell)) {
     const set = powershell ? (all[1] === "=" && all.length === 3 && /^\$(?:env:)?(\w+)$/.exec(all[0])) : null;

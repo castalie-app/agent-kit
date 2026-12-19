@@ -316,22 +316,50 @@ test("an agent never gives back, nor resumes, the copy another agent of its sess
   const first = take(f.main, { ...f.options, label: "agent A" });
   assert.match(first.number, /^1-[a-z0-9]{4}$/);
   giveBack(f.main, first.number, f.options);
-  assert.throws(() => giveBack(f.main, first.number, f.options), /already given back/);
+  assert.throws(() => giveBack(f.main, first.number, f.options), /nobody holds copy 1 any more/);
   const second = take(f.main, { ...f.options, label: "agent A" });   // the same copy, the same words: another hand-out
   assert.equal(second.n, 1);
   git(second.path, "checkout", "-q", "-b", "feat/b");
-  for (const target of [first.number, "1", second.path]) {
+  for (const target of [first.number, "1", second.path, first.number.toUpperCase()]) {
     assert.throws(() => giveBack(f.main, target, f.options), /held for « agent A »/, target);
     assert.throws(() => resume(f.main, target, f.options), /held for « agent A »/, target);
   }
   assert.equal(git(second.path, "rev-parse", "--abbrev-ref", "HEAD"), "feat/b");
-  assert.equal(stateOf(f, 1).number, second.number, "the table shows it, for whoever lost it");
+  assert.equal(stateOf(f, 1).number, second.number, "`pool` shows it, for whoever lost it");
+  assert.throws(() => giveBack(f.main, first.number, f.options), (e) => /leave it alone/.test(e.message) && !e.message.includes(second.number) && !/pool/.test(e.message));
+  assert.throws(() => giveBack(f.slot(1), "1-K3", f.options), /is not a number/, "a mistyped number is never read as a folder");
+  // The list a refused `take` prints never hands out the others' numbers.
+  take(f.main, f.options);
+  const said = [];
+  runPool("take", ["--repo", f.main], { ...f.options, warn: (l) => said.push(l) });
+  assert.match(said.join(), /« agent A »/);
+  assert.ok(!said.join().includes(second.number));
+  // Nor does a copy taken before numbers existed open to somebody's old one.
+  const file = join(f.main, ".git", "cs-worktree-pool.json");
+  const register = readRegister(f.main);
+  const { key, ...older } = register.slots[1];
+  writeFileSync(file, JSON.stringify({ ...register, slots: { 1: older } }));
+  assert.throws(() => giveBack(f.main, first.number, f.options), /is over/);
+  writeFileSync(file, JSON.stringify(register));
   giveBack(f.main, second.number, f.options);
   // Once its session ended, the number alone is enough.
   take(f.main, f.options);
   orphan(f, 1);
   giveBack(f.main, "1", f.options);
   assert.equal(stateOf(f, 1).state, "free");
+});
+
+test("the reminder after a merge names the copy's number only to the session that was given it", () => {
+  const f = fixture();
+  const got = take(f.main, f.options);
+  git(got.path, "checkout", "-q", "-b", "feat/x");
+  const remind = (session, text) => {
+    const transcript = join(f.base, `${session}.jsonl`);
+    writeFileSync(transcript, `gh pr merge 1\n${text}`);
+    return spawnSync(process.execPath, [join(HERE, "..", "hooks", "slot-given-back.mjs")], { input: JSON.stringify({ session_id: session, transcript_path: transcript, cwd: got.path }), encoding: "utf8", env: { ...process.env, HOME: f.base, USERPROFILE: f.base } }).stdout;
+  };
+  assert.equal(remind("other", "1-zzzz"), "");
+  assert.match(remind("mine", got.number), new RegExp(`give-back ${got.number}`));
 });
 
 test("the caller: the session that runs the command, a terminal, or nobody that can be watched", () => {
@@ -502,6 +530,9 @@ test("a worktree add is read in the command, never in a text that mentions one",
   assert.deepEqual(paths('git -C "$SOMEWHERE" worktree add ../x'), []);
   process.env.CS_TEST_REPO = cwd;
   assert.deepEqual(paths('git -C "$CS_TEST_REPO" worktree add ../x'), ["x"], "a variable of the session is known here too");
+  assert.deepEqual(paths('for CS_TEST_REPO in a b; do git -C "$CS_TEST_REPO" worktree add ../x; done'), []);
+  assert.deepEqual(paths("git -C $CS_TEST_REPO worktree add ../x", { powershell: true }), []);
+  assert.deepEqual(paths("git -C $env:CS_TEST_REPO worktree add ../x", { powershell: true }), ["x"]);
   delete process.env.CS_TEST_REPO;
   assert.deepEqual(paths("cd //server/share && git worktree add x"), []);
   assert.deepEqual(paths('S=../app-wt2; git worktree add --detach "$S"'), ["app-wt2"]);

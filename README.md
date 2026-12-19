@@ -317,7 +317,8 @@ repository without it works as it did, and `"pool": false` says the project has 
   same instant never get the same.
   `--wait 30` waits for one when all are taken; `--resume 3` takes copy 3 as it was left, work included.
 - `cs worktrees give-back 3-k3f9` returns it once its work is pushed. The number is the one `take`
-  printed, drawn for that hand-out alone: the agents of one session cannot give each other's copy back.
+  printed, drawn for that hand-out alone: an agent that gave its copy back cannot give it back again under the
+  one that took it since.
   The copy of a session that ended
   comes back by itself, and so does one that holds nothing and where nobody moved for a day.
 - `cs worktrees pool` shows each copy, who holds it and for what, and the copies outside the pool.

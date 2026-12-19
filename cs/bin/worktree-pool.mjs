@@ -276,11 +276,12 @@ export function poolHere(dir, known) {
 
 const WORDS = { free: "free", absent: "free", forgotten: "free", taken: "taken", work: "holds work", blocked: "blocked" };
 
-export function table(states) {
+/** One line per copy. The full numbers only where they are asked for: in `pool`, never in a list of other agents' copies. */
+export function table(states, { numbers = false } = {}) {
   return states.map((s) => {
     const branch = s.branch ? ` · ${s.branch}` : "";
     const why = { free: "", forgotten: ` — untouched for a day, taken by ${s.why}` }[s.state] ?? ` — ${s.why}`;
-    return `  ${(s.number ?? String(s.n)).padEnd(7)}  ${WORDS[s.state].padEnd(10)}  ${shown(basename(s.path))}${branch}${why}`;
+    return `  ${(numbers && s.number ? s.number : String(s.n)).padEnd(numbers ? 7 : 2)}  ${WORDS[s.state].padEnd(10)}  ${shown(basename(s.path))}${branch}${why}`;
   }).join("\n");
 }
 
@@ -495,10 +496,15 @@ function refuseIfHeld(n, key, path, register, caller, { configDirs, alive }) {
   const open = sessionOpenIn(path, sessions);
   const who = other || (open && open.pid !== caller.pid ? { name: open.name, session: open.sessionId, pid: open.pid } : null);
   if (who) throw new PoolError(`copy ${n} is held by ${shown(who.name || who.session || "another session")} (PID ${who.pid}): that session gives it back, or frees it when it ends.`);
-  if (entry?.key && entry.key !== key && holderAlive(entry, sessions, alive)) {
-    throw new PoolError(`copy ${n} is ${key ? "no longer yours: it is " : ""}held${entry.for ? ` for « ${shown(entry.for)} »` : ""}. Name it by the full number its taker was given, ${n}-…; \`cs worktrees pool\` shows it.`);
+  // A creation cut short was handed to nobody: its key was never printed, and is not asked.
+  const printed = entry && !(entry.creating && !busyWith(entry, alive, Date.now()));
+  if (printed && (entry.key ?? null) !== key && holderAlive(entry, sessions, alive)) {
+    const whose = `held${entry.for ? ` for « ${shown(entry.for)} »` : ""}`;
+    throw new PoolError(key
+      ? `${n}-${key} is over: copy ${n} was given back, and is now ${whose}. There is nothing to give back; leave it alone.`
+      : `copy ${n} is ${whose}. If that is your work, name it by the full number \`take\` printed for it (\`cs worktrees pool\` shows it again); otherwise leave it alone.`);
   }
-  if (key && !entry) throw new PoolError(`copy ${n} was already given back.`);
+  if (key && !entry) throw new PoolError(`nobody holds copy ${n} any more: ${n}-${key} is over. If its work is yours and still there, \`give-back ${n}\` puts the copy back.`);
   const busy = busyWith(entry, alive, Date.now());
   if (busy && busy !== process.pid) throw new PoolError(`copy ${n} is being handed over by another command (PID ${busy}): try again.`);
 }
@@ -507,8 +513,9 @@ function refuseIfHeld(n, key, path, register, caller, { configDirs, alive }) {
 
 /** The copy a number (`3`, or `3-k3f9` for one hand-out) or a path names, `{ n, key }`; without either, the one `dir` stands in. */
 function slotNamed(main, pool, target, dir) {
-  const numbered = /^(\d+)(?:-([a-z0-9]{4}))?$/.exec(target || "");
+  const numbered = /^(\d+)(?:-(.*))?$/.exec((target || "").toLowerCase());
   if (numbered) {
+    if (numbered[2] !== undefined && !/^[a-z0-9]{4}$/.test(numbered[2])) throw new PoolError(`${shown(target)} is not a number \`take\` prints, such as 3-k3f9.`);
     const n = Number(numbered[1]);
     if (n >= 1 && n <= pool.size) return { n, key: numbered[2] ?? null };
     throw new PoolError(`the pool has ${plural(pool.size, "copy", "copies")}, numbered from 1: there is no ${numbered[1]}.`);
@@ -615,9 +622,9 @@ export function runPool(name, argv, { log = console.log, warn = console.error, .
       const full = (got) => `cs worktrees · ${basename(got.main)}: none of its ${plural(got.pool.size, "copy", "copies")} is free, and no other is created.\n${table(got.states)}`;
       const got = take(dir, { ...caller, wait: args.wait, onWait: (f) => warn(`${full(f)}\nWaiting up to ${args.wait} min for one.`) });
       if (got.full) {
-        if (args.json) log(JSON.stringify({ full: true, size: got.pool.size, copies: got.states }, null, 2));
-        warn(`${full(got)}\nPush what one of them holds, then give it back: ${command("give-back <number>")}\n`
-          + `Finish the work left in one: ${command("take --resume <number>")}. Or wait for one: --wait <minutes>.`);
+        if (args.json) log(JSON.stringify({ full: true, size: got.pool.size, copies: got.states.map(({ number, ...s }) => s) }, null, 2));
+        warn(`${full(got)}\nA copy marked taken is somebody's: leave it alone. Give back one of your own whose work is pushed, by the number \`take\` printed for it.\n`
+          + `Finish the work left in one that holds some: ${command("take --resume <number>")}. Or wait for one: --wait <minutes>.`);
         return 3;
       }
       log(args.json ? JSON.stringify(got, null, 2) : got.path);
@@ -637,7 +644,7 @@ export function runPool(name, argv, { log = console.log, warn = console.error, .
       return 0;
     }
     const free = state.states.filter((s) => WORDS[s.state] === "free").length;
-    log(`cs worktrees · ${basename(state.main)}: ${free} of ${plural(state.pool.size, "copy", "copies")} free.\n${table(state.states)}`);
+    log(`cs worktrees · ${basename(state.main)}: ${free} of ${plural(state.pool.size, "copy", "copies")} free.\n${table(state.states, { numbers: true })}`);
     if (state.outside.length) {
       const named = state.outside.slice(0, 20).map((p) => `      ${relative(dirname(state.main), p) || p}`).join("\n");
       log(`  ${plural(state.outside.length, "copy", "copies")} outside the pool${state.outside.length > 20 ? ", the first 20" : ""}:\n${named}`);

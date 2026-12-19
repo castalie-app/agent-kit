@@ -77,15 +77,9 @@ const declared = git(cwd, ["symbolic-ref", "--short", "refs/remotes/origin/HEAD"
 const defaults = declared ? [declared] : ["main", "master"];
 if (defaults.includes(branch)) { quit(); }
 
-// Down BEFORE the refusal: a session that judges this wrong must be able to stop by stopping again.
-try {
-  mkdirSync(STAMPS, { recursive: true });
-  writeFileSync(stamp, JSON.stringify({ at: Date.now(), branch }), "utf8");
-} catch {
-  quit();   // cannot promise to ask only once, so do not ask at all
-}
-
 // In a repository that declares a pool, the copy is also held in its register: one command does it all.
+// Its number is this session's to use only when this session was given it: since then the copy may have
+// been given back and taken by somebody else, whose branch this is, and then there is nothing to ask.
 let poolCommand = "";
 try {
   const { declaredPool, mainCheckoutOf } = await import("../bin/worktree-sweep.mjs");
@@ -94,8 +88,18 @@ try {
   const main = mainCheckoutOf(cwd);
   const pool = main && declaredPool(main);
   const n = pool?.size ? slotNumber(main, pool, git(cwd, ["rev-parse", "--show-toplevel"]) || cwd) : null;
-  if (n) poolCommand = command(`give-back ${handOut(n, readRegister(main).slots[n])}`);
+  const entry = n ? readRegister(main).slots[n] : null;
+  if (entry?.key && !transcript.includes(handOut(n, entry))) quit();
+  if (n) poolCommand = command(`give-back ${handOut(n, entry)}`);
 } catch { /* the plain gesture is said */ }
+
+// Down BEFORE the refusal: a session that judges this wrong must be able to stop by stopping again.
+try {
+  mkdirSync(STAMPS, { recursive: true });
+  writeFileSync(stamp, JSON.stringify({ at: Date.now(), branch }), "utf8");
+} catch {
+  quit();   // cannot promise to ask only once, so do not ask at all
+}
 
 process.stdout.write(JSON.stringify({
   hookSpecificOutput: {
