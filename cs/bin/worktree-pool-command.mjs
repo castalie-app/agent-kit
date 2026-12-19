@@ -84,9 +84,12 @@ export function worktreeAdds(command, cwd, { powershell = false, platform = proc
   // Two shells, two spellings: `$NAME` in Bash, in its exact case, `$env:NAME` alone in PowerShell.
   variables.session = (name, env) => (!assigned.has(name.toLowerCase()) && (powershell ? !!env : !env && Object.keys(process.env).includes(name)) ? process.env[name] : undefined);
   let dir = cwd;   // null once a `cd` went where only the shell knows: what follows is not judged
-  for (const all of simpleCommands(command, powershell)) {
-    const set = powershell ? (all[1] === "=" && all.length === 3 && /^\$(?:env:)?(\w+)$/i.exec(all[0])) : null;
-    if (set) { variables.set(set[1], all[2]); continue; }
+  for (let all of simpleCommands(command, powershell)) {
+    // `$x = 'a'` sets a variable; `$null = git …`, `$x=git …` run a command and keep what it prints.
+    for (let set; powershell && (set = /^\$(?:\w+:)?(\w+)(?:\+?=(.*))?$/is.exec(all[0] ?? "")) && (set[2] !== undefined || /^\+?=$/.test(all[1] ?? ""));) {
+      all = set[2] !== undefined ? [set[2], ...all.slice(1)].filter(Boolean) : all.slice(2);
+      if (all.length === 1) { variables.set(set[1], all[0]); all = []; }
+    }
     if (all.every((w, i) => /^[A-Za-z_]\w*=/.test(w) || (i === 0 && w === "export"))) {
       for (const w of all) if (w.includes("=")) variables.set(w.slice(0, w.indexOf("=")), w.slice(w.indexOf("=") + 1));
       continue;

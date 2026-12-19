@@ -527,6 +527,10 @@ test("a worktree add is read in the command, never in a text that mentions one",
   ]) assert.deepEqual(paths(quiet), [], quiet);
   assert.deepEqual(paths("cat <<EOF > a\ntext\nEOF\ngit worktree add ../after"), ["after"]);
   assert.deepEqual(paths("cat > n.md <<\\EOF\ngit worktree add ../x\nEOF"), []);
+  for (const kept of ["$null = git worktree add ../x", "$out=git worktree add ../x", "$script:log += git worktree add ../x", "[void](git worktree add ../x)", "$a = $b = git worktree add ../x"]) {
+    assert.deepEqual(paths(kept, { powershell: true }), ["x"], kept);
+  }
+  assert.deepEqual(paths("$s = 'git worktree add ../x'\n$t = ''\n$u = @()", { powershell: true }), []);
   assert.deepEqual(paths("<# \ngit worktree add ../x\n#> git status", { powershell: true }), []);
   // Where only the shell knows the folder the command runs in, nothing is judged.
   assert.deepEqual(paths('cd "$(mktemp -d)" && git init && git worktree add ../x'), []);
