@@ -217,6 +217,21 @@ test("a creation killed half-way is made again, and a full disk creates nothing"
   assert.equal(readRegister(f.main).slots[1].creating, undefined);
 });
 
+test("a repository whose own checkout is never clean hands its copy out, and says why it cannot come back", () => {
+  const f = fixture();
+  // A blob with CRLF under `eol=lf`: every fresh checkout shows it modified.
+  const blob = execFileSync("git", ["hash-object", "-w", "--stdin", "--no-filters"], { cwd: f.main, input: "a\r\nb\r\n", encoding: "utf8" }).trim();
+  write(f.main, ".gitattributes", "crlf.txt text eol=lf\n");
+  git(f.main, "add", ".gitattributes");
+  git(f.main, "update-index", "--add", "--cacheinfo", `100644,${blob},crlf.txt`);
+  git(f.main, "commit", "-qm", "crlf");
+  git(f.main, "push", "-q", "origin", "main");
+  const got = take(f.main, f.options);
+  assert.equal(got.n, 1);
+  assert.match(got.never ?? "", /not committed/);
+  assert.equal(existsSync(f.slot(2)), false, "one copy, not the whole pool");
+});
+
 test("a default branch of another name is asked of the server, and a name that reads as an option is refused", () => {
   const f = fixture({ pool: { size: 1 } }, "develop");
   git(f.main, "remote", "set-head", "origin", "--delete");
@@ -226,6 +241,11 @@ test("a default branch of another name is asked of the server, and a name that r
   const got = take(f.main, f.options);
   assert.deepEqual([got.size, got.branch], [1, "origin/develop"]);
   assert.equal(got.commit, git(f.main, "rev-parse", "origin/develop"));
+  // A server whose HEAD names no branch: the name known here serves, and the branch is still brought up to date.
+  const moved = elsewhere(f, (other) => { git(other, "checkout", "-q", "develop"); write(other, ".gitattributes", "crlf.txt text eol=lf\n"); write(other, "src/b.js", "b\n"); }, "develop");
+  git(join(f.base, "remote.git"), "symbolic-ref", "HEAD", "refs/heads/nowhere");
+  giveBack(f.main, "1", f.options);
+  assert.equal(git(f.slot(1), "rev-parse", "HEAD"), moved);
   git(f.main, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/--upload-pack=x");
   assert.equal(defaultRemoteBranch(f.main), null);
 });

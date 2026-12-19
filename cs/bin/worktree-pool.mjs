@@ -56,7 +56,7 @@ const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 
 const registerFile = (main) => join(main, ".git", REGISTER);
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 /** Git's last word, cleaned: it can quote a file name from the repository. */
-const lastLine = (text) => shown(text.split(/\r?\n/).filter(Boolean).pop() || "git refused", 160);
+const lastLine = (text) => shown(text.split(/\r?\n/).filter((l) => /\p{L}/u.test(l)).pop() || "git refused", 160);
 /** The last time git moved something in a copy: a checkout, a commit, an add. */
 const gitActivity = (path) => { const dir = gitDirOf(path); return dir ? Math.max(...["HEAD", "index", "logs/HEAD"].map((f) => mtime(join(dir, f)))) : 0; };
 
@@ -291,7 +291,7 @@ function currentDefault(main) {
   const known = defaultRemoteBranch(main);
   const defaultBranch = head ? `${remote}/${head[1]}` : known;
   if (!defaultBranch) throw new PoolError("the default branch of the server is unknown here, and the server did not say: no copy is handed out.");
-  const online = !!head && fetchDefault(main, defaultBranch);
+  const online = fetchDefault(main, defaultBranch);
   if (online && git(main, ["symbolic-ref", `refs/remotes/${remote}/HEAD`]).out !== `refs/remotes/${defaultBranch}`) {
     git(main, ["symbolic-ref", `refs/remotes/${remote}/HEAD`, `refs/remotes/${defaultBranch}`]);
   }
@@ -343,7 +343,10 @@ function moveTo(path, commit) {
   const before = branch || git(path, ["rev-parse", "HEAD"]).out;
   const done = git(path, ["checkout", "--detach", "--no-overwrite-ignore", commit], 1_800_000);
   const problem = notSettled(path, commit, done.err);
-  if (problem) git(path, ["checkout", "--no-overwrite-ignore", ...(branch ? [] : ["--detach"]), before], 1_800_000);
+  if (problem) {
+    git(path, ["checkout", "--no-overwrite-ignore", ...(branch ? [] : ["--detach"]), before], 1_800_000);
+    if (existsSync(join(path, ".gitmodules"))) git(path, ["submodule", "foreach", "--quiet", "--recursive", FOLLOW], 1_800_000);
+  }
   return problem;
 }
 
@@ -354,12 +357,13 @@ function prepare(main, slot, commit) {
     // The one `--force` of this file: a creation cut short, still under git's own lock, handed to nobody.
     const still = parseWorktrees(git(main, ["worktree", "list", "--porcelain"]).out).find((w) => samePath(real(w.path), real(slot.path)));
     const force = slot.unfinished && still?.locked && still.lockReason === "initializing";
-    if (force) git(main, ["worktree", "unlock", slot.path]);
-    const dropped = git(main, ["worktree", "remove", ...(force ? ["--force"] : []), slot.path], 600_000);
+    // Twice forced is « locked too »: the lock stays until the end, so a removal killed half-way starts again.
+    const dropped = git(main, ["worktree", "remove", ...(force ? ["--force", "--force"] : []), slot.path], 600_000);
     if (!dropped.ok) return lastLine(dropped.err);
   }
   const done = git(main, ["worktree", "add", "--detach", slot.path, commit], 1_800_000);
-  return existsSync(slot.path) ? notSettled(slot.path, commit, done.err) : lastLine(done.err);
+  // Just made, it can hold nobody's work: whatever git shows in it comes from the repository itself.
+  return existsSync(slot.path) && git(slot.path, ["rev-parse", "HEAD"]).out === commit ? null : lastLine(done.err);
 }
 
 /** What the register says of copy `n`, to compare two readings of it. */
@@ -446,7 +450,10 @@ export function take(dir, { label = null, pid = null, wait = 0, env, tty, parent
       // The attempt itself moved git's files in it: without this, it would read as somebody's hand.
       register.freed[slot.n] = new Date().toISOString();
     });
-    if (!problem) return { n: slot.n, path: slot.path, size: pool.size, commit: head.out, branch: defaultBranch, online };
+    if (!problem) {
+      const never = slot.state === "absent" ? unsavedWork(slot.path, base) : null;
+      return { n: slot.n, path: slot.path, size: pool.size, commit: head.out, branch: defaultBranch, online, ...(never ? { never } : {}) };
+    }
     refused.set(slot.n, problem);
   }
 }
@@ -597,6 +604,7 @@ export function runPool(name, argv, { log = console.log, warn = console.error, .
       log(args.json ? JSON.stringify(got, null, 2) : got.path);
       warn(`cs worktrees · copy ${got.n} of ${got.size}, on ${shown(got.branch || "HEAD")} ${got.commit.slice(0, 9)}${got.online ? "" : " (the server did not answer: the last state known here)"}. `
         + `Create your branch in it. Once the work is pushed: ${command(`give-back ${got.n}`)}`);
+      if (got.never) warn(`cs worktrees · a checkout nobody touched already shows ${got.never} (\`git status\` there): as long as the default branch does that, its copies cannot come back.`);
       return 0;
     }
     if (name === "give-back") {
