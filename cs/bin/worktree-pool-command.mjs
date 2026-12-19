@@ -57,12 +57,6 @@ function variablesOf(powershell, cwd) {
   const known = new Map(), lost = new Set();
   // PowerShell ignores case, and its `$env:PATH` is another variable than `$path`. Bash has one kind.
   const key = (name, scope) => (powershell ? `${/^env$/i.test(scope || "") ? "env:" : ""}${name.toLowerCase()}` : name);
-  const set = (name, value, scope) => {
-    if (value === null) { known.delete(key(name, scope)); lost.add(key(name, scope)); } else known.set(key(name, scope), value);
-  };
-  set("HOME", homedir());
-  set("PWD", cwd);
-  set("USERPROFILE", homedir(), "env");
   const has = (name, scope) => known.has(key(name, scope));
   const get = (name, scope) => {
     if (has(name, scope)) return known.get(key(name, scope));
@@ -70,7 +64,20 @@ function variablesOf(powershell, cwd) {
     if (powershell) return key(name, scope).startsWith("env:") ? process.env[name] : undefined;
     return Object.keys(process.env).includes(name) ? process.env[name] : undefined;   // exact case, on Windows too
   };
-  return { set, has, get };
+  /** A word with the variables it names replaced, or null when one of them, or a command's output, is unknown. */
+  const expand = (word) => {
+    const text = word.replace(/\$(?:(\w+):(?=\w))?(?:\{(?:(\w+):)?(\w+)\}|(\w+))/g, (all, scope, inner, a, b) => get(a ?? b, scope ?? inner) ?? all);
+    return /[$`]/.test(text) ? null : text;
+  };
+  const set = (name, written, scope) => {
+    const value = written === null ? null : expand(written);
+    if (value === null) { known.delete(key(name, scope)); lost.add(key(name, scope)); } else known.set(key(name, scope), value);
+  };
+  const at = (dir) => { if (dir === null) set("PWD", null); else known.set(key("PWD"), dir); };
+  set("HOME", homedir());
+  at(cwd);
+  set("USERPROFILE", homedir(), "env");
+  return { set, has, expand, at };
 }
 
 /**
@@ -80,8 +87,8 @@ function variablesOf(powershell, cwd) {
  */
 function folder(word, dir, variables, platform) {
   if (word === undefined) return null;
-  let path = word.replace(/\$(?:(\w+):(?=\w))?(?:\{(?:(\w+):)?(\w+)\}|(\w+))/g, (all, scope, inner, a, b) => variables.get(a ?? b, scope ?? inner) ?? all).replace(/^~(?=$|[\\/])/, () => homedir());
-  if (/[$`*?]/.test(path)) return null;
+  let path = variables.expand(word)?.replace(/^~(?=$|[\\/])/, () => homedir());
+  if (path === undefined || /[*?]/.test(path)) return null;
   if (/^[\\/]{2}/.test(path) && !/^[\\/]{2}/.test(dir || "")) return null;
   if (platform === "win32") path = path.replace(/^\/([a-zA-Z])(?=$|\/)/, "$1:/");
   if (isAbsolute(path)) return resolve(path);
@@ -89,24 +96,29 @@ function folder(word, dir, variables, platform) {
 }
 
 /** PowerShell's `$x`, `${x}`, `$env:X`, `[type]$x`, `$x.member`, alone or glued to its operator: type, scope, name, member, operator, rest. */
-const ASSIGNED = /^(\[[^\]\s]*\]+)?\$\{?(?:(\w+):)?(\w+)\}?((?:\.\w+|\[[^\]\s]*\])+)?(?:((?:\+|\?\?)?=)(.*))?$/s;
+const ASSIGNED = /^(\[[^\]\s]*\]+)?\$\{?(?:(\w+):)?(\w+)\}?((?:\.\w+|\[[^\]\s]*\])+)?(?:((?:\+|-|\*|\/|%|\?\?)?=)(.*))?$/s;
 
 /** Takes the assignments off the front of a PowerShell command, noting what they set. Returns the command left to read. */
 function afterAssignments(words, variables) {
   // `$a, $b = …`: each takes a part of what follows.
   const equals = words.indexOf("=");
-  if (equals > 1 && words.slice(0, equals).every((w) => /^\$\{?(?:\w+:)?\w+\}?,?$/.test(w))) {
-    for (const w of words.slice(0, equals)) { const [, scope, name] = /(?:(\w+):)?(\w+)\}?,?$/.exec(w); variables.set(name, null, scope); }
+  const names = equals > 0 ? words.slice(0, equals).join(" ").split(/[\s,]+/) : [];
+  if (names.length > 1 && names.every((w) => /^\$\{?(?:\w+:)?\w+\}?$/.test(w))) {
+    for (const w of names) { const [, scope, name] = /(?:(\w+):)?(\w+)\}?$/.exec(w); variables.set(name, null, scope); }
     return words.slice(equals + 1);
   }
+  const counted = /^(?:\+\+|--)?\$(\w+)(?:\+\+|--)?$/.exec(words.length === 1 ? words[0] : "");
+  if (counted && /\+\+|--/.test(words[0])) { variables.set(counted[1], null); return []; }
   let left = words;
   for (let i = 0; i < 20; i++) {
     const set = ASSIGNED.exec(left[0] ?? "");
     const glued = set?.[5] !== undefined;
-    const operator = glued ? set[5] : set && /^(?:\+|\?\?)?=$/.exec(left[1] ?? "")?.[0];
+    const operator = glued ? set[5] : set && /^(?:\+|-|\*|\/|%|\?\?)?=$/.exec(left[1] ?? "")?.[0];
     if (!operator) break;
     const [, type, scope, name, member, , rest] = set;
     left = glued ? [rest, ...left.slice(1)].filter(Boolean) : left.slice(2);
+    // `Join-Path a b` is the one command whose answer is read here: it is how PowerShell writes a path.
+    if (/^Join-Path$/i.test(left[0] ?? "") && left.length === 3 && !left[1].startsWith("-")) left = [`${left[1]}/${left[2]}`];
     const plain = operator === "=" && !type && !member && left.length === 1;
     if (operator !== "??=" || !variables.has(name, scope)) variables.set(name, plain ? left[0] : null, scope);
     if (plain) return [];
@@ -141,10 +153,11 @@ export function worktreeAdds(command, cwd, { powershell = false, platform = proc
       for (const name of /^(?:for|select)$/.test(words[0]) ? [words[1]] : words.slice(1)) if (/^[A-Za-z_]\w*$/.test(name ?? "")) variables.set(name, null);
       continue;
     }
-    if (/^(?:popd|Pop-Location)$/i.test(words[0])) { dir = stack.pop() ?? null; continue; }
+    if (/^(?:popd|Pop-Location)$/i.test(words[0])) { dir = stack.pop() ?? null; variables.at(dir); continue; }
     if (/^(?:cd|pushd|chdir|sl|Set-Location|Push-Location)$/i.test(words[0])) {
       if (/^pu/i.test(words[0])) stack.push(dir);
       dir = folder(words.slice(1).find((w) => !w.startsWith("-")) ?? "~", dir, variables, platform);
+      variables.at(dir);
       continue;
     }
     // A shell started on a command line: that line is read in its turn.
