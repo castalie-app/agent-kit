@@ -68,7 +68,7 @@ import * as nodeFs from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, parse, relative, resolve, sep } from "node:path";
 import { quote, stableCliPath } from "./agent-tasks.mjs";
-import { MANY_COPIES, poolOf, runSparse, settingsFindings, shown, slotNumber, topLevelOf } from "./worktree-settings.mjs";
+import { MANY_COPIES, poolOf, runSparse, settingsFindings, shown, slotNumber, slotPath, topLevelOf } from "./worktree-settings.mjs";
 
 export const STATE_DIR = join(homedir(), ".claude", "cs", "worktree-sweep");
 export const TASK_NAME = "Castalie - sweep agent worktrees";
@@ -92,7 +92,7 @@ const caseless = process.platform === "win32" || process.platform === "darwin";
 
 // No optional lock a live session would trip on, no prompt nobody can answer, and no fsmonitor a
 // repository's own config would start: a pass runs unattended, in repositories nobody has open.
-const GIT_ENV = { ...process.env, GIT_OPTIONAL_LOCKS: "0", GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never" };
+const GIT_ENV = { ...process.env, GIT_OPTIONAL_LOCKS: "0", GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never", LC_ALL: "C" };
 
 /** `{ ok, out, err }`, never a throw: a question git cannot answer keeps the copy. */
 export function git(cwd, args, timeout = 60_000, input) {
@@ -293,7 +293,7 @@ export function createdAt(worktreePath) {
  * checkout happens to be on is nobody's answer but its own.
  */
 export function declaredPool(main, defaultBranch = defaultRemoteBranch(main)) {
-  if (defaultBranch) return poolOf(main, defaultBranch);
+  if (defaultBranch) return poolOf(main, `refs/remotes/${defaultBranch}`);
   const remotes = git(main, ["remote"], 30_000);
   return remotes.ok && !remotes.out ? poolOf(main, null) : null;
 }
@@ -301,13 +301,13 @@ export function declaredPool(main, defaultBranch = defaultRemoteBranch(main)) {
 /**
  * Since when this machine has seen the repository declare THIS pool; noted now unless `note` is false.
  * The copies made before are somebody's, whatever the declaration says: no pass removes one. A new
- * name or size starts again, since it puts copies that were the pool's outside it; the note goes
+ * name, size or place starts again, since it puts copies that were the pool's outside it; the note goes
  * when the declaration does.
  */
 export function poolSeenAt(main, pool, { note = true, now = Date.now() } = {}) {
   const file = join(main, ".git", "cs-worktree-pool.since");
   if (!pool) { if (note) rmSync(file, { force: true }); return null; }
-  const declared = `${pool.size} ${pool.name}`;
+  const declared = `${pool.size} ${slotPath(main, pool, "{n}")}`;   // where they stand: a main checkout renamed moves them all
   const seen = readJson(file, null);
   if (seen?.declared === declared && Date.parse(seen.since)) return Date.parse(seen.since);
   if (note) writeJson(file, { since: new Date(now).toISOString(), declared });
@@ -341,8 +341,13 @@ export function defaultRemoteBranch(repo) {
   const remote = remotes.includes("origin") ? "origin" : remotes[0];
   // The server names its default branch: one that starts with a dash would be read as an option by git.
   if (!remote || remote.startsWith("-")) return null;
-  const declared = git(repo, ["symbolic-ref", "--short", `refs/remotes/${remote}/HEAD`], 5000);
-  if (declared.ok && declared.out) return declared.out.startsWith(`${remote}/-`) ? null : declared.out;
+  // Never `--short`: a tag named `origin/main` would change what it answers.
+  const prefix = `refs/remotes/${remote}/`;
+  const declared = git(repo, ["symbolic-ref", `${prefix}HEAD`], 5000);
+  if (declared.ok && declared.out.startsWith(prefix)) {
+    const name = declared.out.slice(prefix.length);
+    return name.startsWith("-") ? null : `${remote}/${name}`;
+  }
   for (const name of ["main", "master"]) {
     if (git(repo, ["rev-parse", "--verify", "--quiet", `refs/remotes/${remote}/${name}`], 5000).ok) return `${remote}/${name}`;
   }
@@ -526,16 +531,33 @@ export function regenerableFolders(worktreePath, patterns) {
   return picked.map((rel) => join(worktreePath, ...rel.split("/")));
 }
 
-/** The first thing a copy holds that git ignores and no build or install makes, or null. Unknown → the copy's folder. */
+/**
+ * The first file of a copy with a change git was told not to show (`skip-worktree`, `assume-unchanged`),
+ * or null. The files a sparse checkout leaves out carry the same mark and are not on the disk.
+ */
+export function hiddenEdit(worktreePath) {
+  const listed = git(worktreePath, ["ls-files", "-v", "-z"], 120_000);
+  if (!listed.ok) return ".";
+  for (const line of listed.out.split("\0")) {
+    if (!/^[Sa-z] /.test(line)) continue;
+    const file = line.slice(2);
+    if (!existsSync(join(worktreePath, file))) continue;
+    const now = git(worktreePath, ["hash-object", "--", file]), kept = git(worktreePath, ["rev-parse", `:${file}`]);
+    if (!now.ok || !kept.ok || now.out !== kept.out) return file;
+  }
+  return null;
+}
+
+/**
+ * The first thing a copy holds that git ignores and no build or install makes, or null. Only a whole
+ * ignored folder counts as built: a file git lists by itself stands beside tracked ones, a `.env` in a
+ * tracked `bin/` for instance. Unknown → the copy's folder.
+ */
 export function ignoredWork(worktreePath, patterns) {
   const listed = git(worktreePath, ["ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z"], 300_000);
   if (!listed.ok) return ".";
   const regexps = [...patterns, ...DEPENDENCIES].filter(acceptablePattern).map(patternToRegExp);
-  for (const entry of listed.out.split("\0").filter(Boolean)) {
-    const parts = entry.replace(/\/$/, "").split("/");
-    if (!parts.some((_, i) => regexps.some((re) => re.test(parts.slice(0, i + 1).join("/"))) && (i < parts.length - 1 || entry.endsWith("/")))) return entry;
-  }
-  return null;
+  return listed.out.split("\0").filter(Boolean).find((entry) => !entry.endsWith("/") || !regexps.some((re) => re.test(entry.slice(0, -1)))) ?? null;
 }
 
 // ── Sizes and the disk ──────────────────────────────────────────────────────
@@ -782,7 +804,7 @@ export function sweepRepo(repo, {
     const heldFile = join(stateDir, `held-${key}.json`);
     const heldCache = new Map(Object.entries(readJson(heldFile, {})));
     const heldSalt = createHash("sha1").update([git(main, ["rev-parse", defaultBranch || "HEAD"]).out, ...(liveRefs || ["offline"])].join("\n")).digest("hex");
-    const context = { defaultBranch, liveRefs, now, idleHours, protect, alive, agents, sessions, others, heldCache, heldSalt };
+    const context = { defaultBranch: defaultBranch && `refs/remotes/${defaultBranch}`, liveRefs, now, idleHours, protect, alive, agents, sessions, others, heldCache, heldSalt };
 
     // The copies outside `.claude/worktrees/`: the pool's own, and the others, which are counted
     // always and judged only when the repository declares a pool.
@@ -815,6 +837,11 @@ export function sweepRepo(repo, {
           Object.assign(v, { keep: true, held: true, reason: `holds an ignored file no build makes (${shown(kept)})` });
           heldCache.set(w.path, { key: v.heldKey, reason: v.reason });   // not read again every hour while nothing moves
         }
+      }
+      const edit = v.keep ? null : hiddenEdit(w.path);
+      if (edit) {
+        Object.assign(v, { keep: true, held: true, reason: `holds a change hidden from git (${shown(edit)})` });
+        heldCache.set(w.path, { key: v.heldKey, reason: v.reason });
       }
       if (extra) v.extra = true;
       verdicts.push(v);
@@ -892,7 +919,7 @@ export function sweepRepo(repo, {
         for (const v of copies) { const s = folderSize(v.path, sizeDeadline); bytes += s.bytes; complete &&= s.complete; }
         return { count: copies.length, bytes, complete };
       };
-      result.alert = alertLine({ disk: after, waiting: group((v) => v.waiting), held: group((v) => v.held), outside: standing, declared: !!pool });
+      result.alert = alertLine({ disk: after, waiting: group((v) => v.waiting), held: group((v) => v.held), outside: pool || standing > MANY_COPIES ? standing : 0, declared: !!pool });
     }
 
     if (!dryRun) {

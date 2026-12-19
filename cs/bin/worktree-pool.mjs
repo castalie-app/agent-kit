@@ -30,7 +30,7 @@ import { fileURLToPath } from "node:url";
 import { stableCliPath } from "./agent-tasks.mjs";
 import { shown, slotNumber, slotPath } from "./worktree-settings.mjs";
 import {
-  containedIn, declaredPool, defaultRemoteBranch, diskOf, formatBytes, git, gitDirOf, hasCommitsBeyond, inside, isAlive,
+  containedIn, declaredPool, defaultRemoteBranch, diskOf, formatBytes, git, gitDirOf, hasCommitsBeyond, hiddenEdit, inside, isAlive,
   knownConfigDirs, lastActivity, liveRemoteRefs, liveSessions, lockPid, mainCheckoutOf, mtime, operationIn, parseWorktrees,
   poolSeenAt, readJson, real, rememberConfigDir, samePath, sessionOpenIn, takeFileLock,
 } from "./worktree-sweep.mjs";
@@ -42,6 +42,8 @@ export const RECENT_HOURS = 2;
 export const FORGOTTEN_HOURS = 24;
 export const REGISTER = "cs-worktree-pool.json";
 const LOCK_STALE_MS = 10 * 60_000;
+/** A creation that was cut short is left alone this long: git may still be writing it, its command gone. */
+export const CREATION_MINUTES = 30;
 /** No copy is created with less than this left on the disk. */
 export const MIN_FREE_BYTES = 5 * 1024 ** 3;
 
@@ -122,6 +124,13 @@ export function callerOf({ env = process.env, sessions = [], pid = null, tty = !
   return tty && !(platform === "win32" && env.MSYSTEM) ? { pid: parent } : { pid: null, session };
 }
 
+/** The command at work on a copy right now, taking it or giving it back: its pid, or null. */
+function busyWith(entry, alive, now) {
+  const pid = entry?.returning ?? entry?.preparing;
+  // A pid outlives its command only by being given to another: no hand-over lasts an hour.
+  return pid && alive(pid) && now - (Date.parse(entry.busySince) || now) < HOUR ? pid : null;
+}
+
 /** Whether the process an entry names is still the one that took the copy. */
 function holderAlive(entry, sessions, alive) {
   if (!entry.pid) return true;   // nothing to watch: only `give-back`, or a day untouched, frees it
@@ -144,12 +153,14 @@ export function unsavedWork(path, { defaultBranch, liveRefs }) {
   const status = git(path, ["status", "--porcelain", "--untracked-files=normal", "--ignore-submodules=none"], 120_000);
   if (!status.ok) return "git cannot read it";
   if (status.out) return `${plural(status.out.split(/\r?\n/).length, "file")} not committed`;
+  const hidden = hiddenEdit(path);
+  if (hidden) return `a change hidden from git in ${shown(hidden)}`;
   if (!defaultBranch) {
     // No server to push to: a commit is safe once a branch holds it.
     const branches = git(path, ["for-each-ref", "--count=1", "--contains=HEAD", "refs/heads"]);
     return branches.ok && branches.out ? null : "commits on no branch";
   }
-  if (containedIn(path, defaultBranch)) return null;
+  if (containedIn(path, `refs/remotes/${defaultBranch}`)) return null;
   if (liveRefs === null) return "commits that could not be checked against the server";
   return hasCommitsBeyond(path, liveRefs) ? "commits pushed nowhere" : null;
 }
@@ -166,26 +177,28 @@ export function inspect(n, context) {
   const activity = onDisk ? gitActivity(path) : 0;
   const answer = (state, why, extra = {}) => ({ n, path, state, why, branch: known?.branch ? shown(known.branch) : null, onDisk, activity, ...extra });
   const entry = register.slots[n] || null;
+  const busy = busyWith(entry, alive, now);
   // A `take` killed while it created the copy: nobody was handed it, whoever asked is still alive or not.
-  const unfinished = !!entry?.creating && !alive(entry.preparing);
+  const unfinished = !!entry?.creating && !busy;
   const holder = entry && !unfinished && holderAlive(entry, sessions, alive) ? entry : null;
   const label = entry?.for ? `« ${shown(entry.for)} »` : null;
+  const who = entry && ([
+    label,
+    entry.name || entry.session ? `session ${shown(entry.name || entry.session)}` : null,
+    entry.pid ? `PID ${entry.pid}` : null,
+  ].filter(Boolean).join(", ") || "taken outside a session");
 
   const open = onDisk ? sessionOpenIn(path, sessions) : null;
   if (open && holder?.pid !== open.pid) {
     return answer("taken", `session ${shown(open.name || open.sessionId)} is open in it (PID ${open.pid})`, { pid: open.pid });
   }
+  if (busy && busy !== process.pid) return answer("taken", `${who}, being handed over right now`, { pid: entry.pid });
 
   if (holder) {
     const since = Date.parse(holder.since) || now;
     if (!onDisk && !known && (now - since) / HOUR >= FORGOTTEN_HOURS) return answer("absent", "not created yet");
     const touched = onDisk ? Math.max(since, lastActivity(path)) : since;
     const forgotten = !open && (now - touched) / HOUR >= FORGOTTEN_HOURS && onDisk && known && !unsavedWork(path, context);
-    const who = [
-      label,
-      holder.name || holder.session ? `session ${shown(holder.name || holder.session)}` : null,
-      holder.pid ? `PID ${holder.pid}` : null,
-    ].filter(Boolean).join(", ") || "taken outside a session";
     const when = new Date(since).toISOString().slice(0, 16).replace("T", " ");
     return answer(forgotten ? "forgotten" : "taken", `${who}, since ${when} UTC`, { pid: holder.pid });
   }
@@ -194,6 +207,7 @@ export function inspect(n, context) {
     if (!onDisk) return answer("absent", "not created yet");
     let names = ["?"];
     try { names = readdirSync(path); } catch { /* not a readable folder */ }
+    if (names.length && unfinished) return answer("blocked", "what is left of a creation that was interrupted: delete that folder");
     return names.length
       ? answer("blocked", "a folder of that name is there, and it is not a copy of this repository")
       : answer("absent", "not created yet");
@@ -205,7 +219,12 @@ export function inspect(n, context) {
       ? answer("absent", "its folder was deleted", { registered: true })
       : answer("blocked", "its folder is gone and git still keeps something for it: see `git worktree list`");
   }
-  if (unfinished && known.locked) return answer("absent", "its creation was interrupted", { unfinished: true });
+  // Git's own lock, there for as long as it creates a copy. Any other is a person's, whatever the register says.
+  if (unfinished && known.locked && known.lockReason === "initializing") {
+    return now - (Date.parse(entry.since) || 0) < CREATION_MINUTES * 60_000
+      ? answer("taken", `its creation was interrupted; it is made again ${CREATION_MINUTES} min after it began`)
+      : answer("absent", "its creation was interrupted", { unfinished: true });
+  }
   if (known.locked) {
     const pid = lockPid(known.lockReason);
     if (pid === null || alive(pid)) return answer("blocked", `locked${known.lockReason ? ` (${shown(known.lockReason)})` : " by hand"}`);
@@ -251,7 +270,7 @@ export function table(states) {
   return states.map((s) => {
     const branch = s.branch ? ` · ${s.branch}` : "";
     const why = { free: "", forgotten: ` — untouched for a day, taken by ${s.why}` }[s.state] ?? ` — ${s.why}`;
-    return `  ${String(s.n).padStart(2)}  ${WORDS[s.state].padEnd(10)}  ${basename(s.path)}${branch}${why}`;
+    return `  ${String(s.n).padStart(2)}  ${WORDS[s.state].padEnd(10)}  ${shown(basename(s.path))}${branch}${why}`;
   }).join("\n");
 }
 
@@ -259,23 +278,23 @@ export function table(states) {
 
 /**
  * The default branch, up to date when the server answers: `{ defaultBranch, online }`, `defaultBranch`
- * null in a repository without a remote. Asked of the server when this clone never learned its name.
+ * null in a repository without a remote. The server is asked its name each time: a clone made before it
+ * changed, or that never learned it, would go on with another one's number and commit.
  */
 function currentDefault(main) {
   const remotes = git(main, ["remote"], 30_000);
   if (!remotes.ok) throw new PoolError("git did not answer: no copy is handed out.");
   if (!remotes.out) return { defaultBranch: null, online: true };
-  let defaultBranch = defaultRemoteBranch(main);
-  const learned = !defaultBranch;
-  if (learned) {
-    const names = remotes.out.split(/\r?\n/);
-    const remote = names.includes("origin") ? "origin" : names[0];
-    const head = remote.startsWith("-") ? null : /^ref: refs\/heads\/([^-\s]\S*)\tHEAD$/m.exec(git(main, ["ls-remote", "--symref", remote, "HEAD"], 60_000).out);
-    if (!head) throw new PoolError("the default branch of the server is unknown here, and the server did not say: no copy is handed out.");
-    defaultBranch = `${remote}/${head[1]}`;
+  const names = remotes.out.split(/\r?\n/);
+  const remote = names.includes("origin") ? "origin" : names[0];
+  const head = remote.startsWith("-") ? null : /^ref: refs\/heads\/([^-\s]\S*)\tHEAD$/m.exec(git(main, ["ls-remote", "--symref", remote, "HEAD"], 60_000).out);
+  const known = defaultRemoteBranch(main);
+  const defaultBranch = head ? `${remote}/${head[1]}` : known;
+  if (!defaultBranch) throw new PoolError("the default branch of the server is unknown here, and the server did not say: no copy is handed out.");
+  const online = !!head && fetchDefault(main, defaultBranch);
+  if (online && git(main, ["symbolic-ref", `refs/remotes/${remote}/HEAD`]).out !== `refs/remotes/${defaultBranch}`) {
+    git(main, ["symbolic-ref", `refs/remotes/${remote}/HEAD`, `refs/remotes/${defaultBranch}`]);
   }
-  const online = fetchDefault(main, defaultBranch);
-  if (learned && online) git(main, ["remote", "set-head", ...defaultBranch.split(/\/(.*)/s).slice(0, 2)]);
   return { defaultBranch, online };
 }
 
@@ -294,34 +313,53 @@ function fetchDefault(main, defaultBranch) {
   return false;
 }
 
+/** Run in each submodule already initialised: the commit its copy records, and nothing ignored overwritten. */
+const FOLLOW = 'git cat-file -e "$sha1^{commit}" 2>/dev/null || git fetch --quiet || true; '
+  + 'git cat-file -e "$sha1^{commit}" 2>/dev/null || git fetch --quiet origin "$sha1"; '
+  + 'git checkout --quiet --detach --no-overwrite-ignore "$sha1"';
+
 /**
- * Moves a copy to `commit`, detached. An ignored file in the way makes git refuse: by default it would
- * overwrite it. Submodules already initialised follow; none is initialised. Git's refusal, or null.
+ * What keeps a copy from being on `commit` with nothing of its own in it, or null. Judged on the copy, not
+ * on git's exit code: a `post-checkout` hook that fails gives its own.
  */
-function moveTo(path, commit) {
-  const done = git(path, ["checkout", "--detach", "--no-overwrite-ignore", commit], 1_800_000);
-  if (!done.ok) return lastLine(done.err);
+function notSettled(path, commit, said) {
+  if (git(path, ["rev-parse", "HEAD"]).out !== commit) return lastLine(said);
   if (existsSync(join(path, ".gitmodules"))) {
-    const modules = git(path, ["submodule", "update", "--recursive"], 1_800_000);
-    if (!modules.ok) return lastLine(modules.err);
+    const followed = git(path, ["submodule", "foreach", "--quiet", "--recursive", FOLLOW], 1_800_000);
+    if (!followed.ok) return lastLine(followed.err);
   }
-  return git(path, ["rev-parse", "HEAD"]).out === commit ? null : "git left it on another commit";
+  const status = git(path, ["status", "--porcelain", "--untracked-files=normal", "--ignore-submodules=none"], 120_000);
+  if (!status.ok) return "git cannot read it";
+  const files = status.out.split(/\r?\n/).filter(Boolean);
+  return files.length ? `once on the default branch it shows ${plural(files.length, "file")} of its own (${shown(files[0].replace(/^\S+\s+/, ""))})` : null;
 }
 
-/** Puts a copy this process has just reserved on `commit`. Returns git's refusal, or null. */
+/**
+ * Moves a copy to `commit`, detached, or leaves it where it was and says why. An ignored file in the way
+ * makes git refuse: by default it would overwrite it.
+ */
+function moveTo(path, commit) {
+  const branch = git(path, ["symbolic-ref", "--quiet", "--short", "HEAD"]).out;
+  const before = branch || git(path, ["rev-parse", "HEAD"]).out;
+  const done = git(path, ["checkout", "--detach", "--no-overwrite-ignore", commit], 1_800_000);
+  const problem = notSettled(path, commit, done.err);
+  if (problem) git(path, ["checkout", "--no-overwrite-ignore", ...(branch ? [] : ["--detach"]), before], 1_800_000);
+  return problem;
+}
+
+/** Puts a copy this process has just reserved on `commit`. Returns what stops it, or null. */
 function prepare(main, slot, commit) {
   if (slot.state !== "absent") return moveTo(slot.path, commit);
-  if (slot.unfinished) {
-    // The one `--force` of this file: a creation that was killed half-way, handed to nobody.
-    git(main, ["worktree", "unlock", slot.path]);
-    const dropped = git(main, ["worktree", "remove", "--force", slot.path], 600_000);
-    if (!dropped.ok) return lastLine(dropped.err);
-  } else if (slot.registered) {
-    const dropped = git(main, ["worktree", "remove", slot.path]);
+  if (slot.registered || slot.unfinished) {
+    // The one `--force` of this file: a creation cut short, still under git's own lock, handed to nobody.
+    const still = parseWorktrees(git(main, ["worktree", "list", "--porcelain"]).out).find((w) => samePath(real(w.path), real(slot.path)));
+    const force = slot.unfinished && still?.locked && still.lockReason === "initializing";
+    if (force) git(main, ["worktree", "unlock", slot.path]);
+    const dropped = git(main, ["worktree", "remove", ...(force ? ["--force"] : []), slot.path], 600_000);
     if (!dropped.ok) return lastLine(dropped.err);
   }
   const done = git(main, ["worktree", "add", "--detach", slot.path, commit], 1_800_000);
-  return done.ok ? null : lastLine(done.err);
+  return existsSync(slot.path) ? notSettled(slot.path, commit, done.err) : lastLine(done.err);
 }
 
 /** What the register says of copy `n`, to compare two readings of it. */
@@ -354,7 +392,7 @@ function reserve(base, options, refused, entry) {
         || existsSync(slot.path) !== slot.onDisk
         || (slot.onDisk && (gitActivity(slot.path) !== slot.activity || sessionOpenIn(slot.path, liveSessions(context.configDirs, context.alive))));
       if (moved) return false;
-      register.slots[slot.n] = { ...entry, since: new Date().toISOString(), preparing: process.pid, ...(slot.state === "absent" ? { creating: true } : {}) };
+      register.slots[slot.n] = { ...entry, since: new Date().toISOString(), preparing: process.pid, busySince: new Date().toISOString(), ...(slot.state === "absent" ? { creating: true } : {}) };
       delete register.freed[slot.n];
       return true;
     });
@@ -379,15 +417,14 @@ function openPool(dir, options) {
  * `label` says what it is for, to whoever finds every copy taken; `wait` is in minutes.
  */
 export function take(dir, { label = null, pid = null, wait = 0, env, tty, parent, onWait = () => {}, ...options } = {}) {
-  const base = openPool(dir, options);
-  const { main, pool, defaultBranch, online } = base;
-  const head = git(main, ["rev-parse", "--verify", `${defaultBranch ? `refs/remotes/${defaultBranch}` : "HEAD"}^{commit}`]);
-  if (!head.ok) throw new PoolError("the default branch names no commit here: nothing to put a copy on.");
-  const entry = { ...callerOf({ env, pid, tty, parent, sessions: base.sessions }), for: label };
-
   const until = Date.now() + wait * 60_000;
+  let base = openPool(dir, options);
+  const entry = { ...callerOf({ env, pid, tty, parent, sessions: base.sessions }), for: label };
   const refused = new Map();
   for (let told = false; ;) {
+    const { main, pool, defaultBranch, online } = base;
+    const head = git(main, ["rev-parse", "--verify", `${defaultBranch ? `refs/remotes/${defaultBranch}` : "HEAD"}^{commit}`]);
+    if (!head.ok) throw new PoolError("the default branch names no commit here: nothing to put a copy on.");
     const { slot, states } = reserve(base, options, refused, entry);
     if (!slot) {
       const full = { full: true, main, pool, states };
@@ -396,17 +433,18 @@ export function take(dir, { label = null, pid = null, wait = 0, env, tty, parent
       told = true;
       sleep(Math.min(15_000, until - Date.now()));
       refused.clear();
-      base.liveRefs = liveRemoteRefs(main, defaultBranch);   // a branch pushed meanwhile frees its copy
+      base = openPool(dir, options);   // the server has moved meanwhile: a branch merged there frees its copy
       continue;
     }
     const problem = prepare(main, slot, head.out);
     withRegister(main, (register) => {
-      if (problem) {
-        delete register.slots[slot.n];
-        // The attempt itself moved git's files in it: without this, it would read as somebody's hand.
-        if (slot.state !== "absent") register.freed[slot.n] = new Date().toISOString();
-      }
-      else { delete register.slots[slot.n]?.preparing; delete register.slots[slot.n]?.creating; }
+      const held = register.slots[slot.n];
+      if (!problem) { for (const mark of ["preparing", "creating", "busySince"]) delete held?.[mark]; return; }
+      // A removal git could not finish: the entry goes on saying what that folder is.
+      if (slot.unfinished) { if (held) delete held.preparing; return; }
+      delete register.slots[slot.n];
+      // The attempt itself moved git's files in it: without this, it would read as somebody's hand.
+      register.freed[slot.n] = new Date().toISOString();
     });
     if (!problem) return { n: slot.n, path: slot.path, size: pool.size, commit: head.out, branch: defaultBranch, online };
     refused.set(slot.n, problem);
@@ -436,9 +474,8 @@ function refuseIfHeld(n, path, register, caller, { configDirs, alive }) {
   const open = sessionOpenIn(path, sessions);
   const who = other || (open && open.pid !== caller.pid ? { name: open.name, session: open.sessionId, pid: open.pid } : null);
   if (who) throw new PoolError(`copy ${n} is held by ${shown(who.name || who.session || "another session")} (PID ${who.pid}): that session gives it back, or frees it when it ends.`);
-  for (const busy of [entry?.returning, entry?.preparing]) {
-    if (busy && busy !== process.pid && alive(busy)) throw new PoolError(`copy ${n} is being handed over by another command (PID ${busy}): try again.`);
-  }
+  const busy = busyWith(entry, alive, Date.now());
+  if (busy && busy !== process.pid) throw new PoolError(`copy ${n} is being handed over by another command (PID ${busy}): try again.`);
 }
 
 // ── give-back ───────────────────────────────────────────────────────────────
@@ -463,16 +500,17 @@ function slotNamed(main, pool, target, dir) {
  * The copy stays held while git scans and moves it, outside the lock: the others go on taking theirs.
  */
 export function giveBack(dir, target, { pid = null, env, tty, parent, ...options } = {}) {
-  const { main, pool, defaultBranch } = poolHere(dir);
+  // Up to date first: a branch merged and deleted on the server is work that is safe.
+  const base = openPool(dir, options);
+  const { main, pool, defaultBranch } = base;
   const n = slotNamed(main, pool, target, dir);
   const path = slotPath(main, pool, n);
-  const base = contextOf(main, pool, { ...options, defaultBranch });
   const caller = callerOf({ env, pid, tty, parent, sessions: base.sessions });
   let before;
   withRegister(main, (register) => {
     refuseIfHeld(n, path, register, caller, base);
     before = register.slots[n];
-    register.slots[n] = { ...(before ?? { ...caller, since: new Date().toISOString() }), returning: process.pid };
+    register.slots[n] = { ...(before ?? { ...caller, since: new Date().toISOString() }), returning: process.pid, busySince: new Date().toISOString() };
   });
   let problem = null;
   try {
@@ -498,10 +536,11 @@ export function giveBack(dir, target, { pid = null, env, tty, parent, ...options
 
 // ── pool ────────────────────────────────────────────────────────────────────
 
-/** Every copy of the pool and the ones outside it. Decides nothing, writes nothing. */
+/** Every copy of the pool and the ones outside it, judged on the server as it is now. Moves nothing. */
 export function poolState(dir, options = {}) {
-  const { main, pool, defaultBranch } = poolHere(dir);
-  const context = { ...contextOf(main, pool, { ...options, defaultBranch }), register: readRegister(main) };
+  const base = openPool(dir, options);
+  const { main, pool } = base;
+  const context = { ...base, register: readRegister(main) };
   const states = [];
   for (let n = 1; n <= pool.size; n++) states.push(inspect(n, context));
   const [, ...linked] = context.worktrees;

@@ -24,9 +24,10 @@ async function copiesMade(tool, input, cwd) {
     const { worktreeAdds } = await import("../bin/worktree-pool-command.mjs");
     return worktreeAdds(input.command, cwd, { powershell: tool === "PowerShell" });
   }
+  const { asksIsolation } = await import("../bin/worktree-pool-command.mjs");
   const byItself = ((tool === "Agent" || tool === "Task") && input.isolation === "worktree")
     || (tool === "EnterWorktree" && !input.path)
-    || (tool === "Workflow" && /\bisolation["']?\s*:\s*["'`]worktree["'`]/.test(String(input.script || "")));
+    || (tool === "Workflow" && asksIsolation(input.script));
   return byItself ? [{ dir: cwd, path: null }] : [];
 }
 

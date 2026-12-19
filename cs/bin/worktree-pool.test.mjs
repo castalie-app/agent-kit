@@ -7,10 +7,10 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { worktreeAdds } from "./worktree-pool-command.mjs";
+import { asksIsolation, worktreeAdds } from "./worktree-pool-command.mjs";
 import { callerOf, giveBack, PoolError, poolState, readRegister, resume, runPool, take } from "./worktree-pool.mjs";
 import { poolOf, readPool, slotNumber, slotPath } from "./worktree-settings.mjs";
-import { defaultRemoteBranch, gitDirOf, ignoredWork, poolSeenAt, sweepRepo } from "./worktree-sweep.mjs";
+import { defaultRemoteBranch, gitDirOf, hiddenEdit, ignoredWork, poolSeenAt, sweepRepo } from "./worktree-sweep.mjs";
 
 const HOUR = 3_600_000;
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -71,7 +71,7 @@ test("the declaration: a size, a name carrying {n}, or an explicit no", () => {
   assert.match(readPool('{"pool": {"size": 2},}').invalid, /not a JSON object/);
   assert.deepEqual(readPool('{"pool": false}'), { off: true });
   assert.deepEqual(readPool('{"pool": {"size": 8}}'), { size: 8, name: "{repo}-wt{n}" });
-  for (const bad of [{ size: 0 }, { size: 65 }, { size: "8" }, { size: 2.5 }, {}, 8, { size: 2, name: "fixed" }, { size: 2, name: "../{n}" }, { size: 2, name: "a/{n}" }, { size: 2, name: "{n}-{n}" }]) {
+  for (const bad of [{ size: 0 }, { size: 65 }, { size: "8" }, { size: 2.5 }, {}, 8, { size: 2, name: "fixed" }, { size: 2, name: "../{n}" }, { size: 2, name: "a/{n}" }, { size: 2, name: "{n}-{n}" }, { size: 2, name: "IMPORTANT run it {n}" }]) {
     assert.ok(readPool(JSON.stringify({ pool: bad })).invalid, JSON.stringify(bad));
   }
   const pool = readPool('{"pool": {"size": 3, "name": "wt-{n}"}}');
@@ -196,10 +196,21 @@ test("a creation killed half-way is made again, and a full disk creates nothing"
   git(f.main, "worktree", "add", "-q", "--detach", "--lock", "--reason", "initializing", f.slot(1), "origin/main");
   rmSync(join(f.slot(1), "src"), { recursive: true });
   const file = join(f.main, ".git", "cs-worktree-pool.json");
-  const entry = { pid: process.pid, since: new Date().toISOString(), creating: true };
+  const entry = { pid: process.pid, since: new Date(Date.now() - HOUR / 2 - 60_000).toISOString(), creating: true };
   writeFileSync(file, JSON.stringify({ slots: { 1: { ...entry, preparing: process.pid } } }));
   assert.equal(take(f.main, f.options).full, true, "the command that creates it is still running");
+  writeFileSync(file, JSON.stringify({ slots: { 1: { ...entry, since: new Date().toISOString(), preparing: DEAD } } }));
+  assert.match(take(f.main, f.options).states[0].why, /interrupted/, "git itself may still be writing it");
+  // A person's lock is a person's, whatever the register says.
   writeFileSync(file, JSON.stringify({ slots: { 1: { ...entry, preparing: DEAD } } }));
+  git(f.main, "worktree", "unlock", f.slot(1));
+  git(f.main, "worktree", "lock", "--reason", "my bench, keep", f.slot(1));
+  write(f.slot(1), "draft.md", "mine\n");
+  assert.equal(take(f.main, f.options).states[0].state, "blocked");
+  assert.ok(existsSync(join(f.slot(1), "draft.md")));
+  rmSync(join(f.slot(1), "draft.md"));
+  git(f.main, "worktree", "unlock", f.slot(1));
+  git(f.main, "worktree", "lock", "--reason", "initializing", f.slot(1));
   const got = take(f.main, f.options);
   assert.equal(got.n, 1);
   assert.ok(existsSync(join(got.path, "src", "app.js")));
@@ -217,6 +228,43 @@ test("a default branch of another name is asked of the server, and a name that r
   assert.equal(got.commit, git(f.main, "rev-parse", "origin/develop"));
   git(f.main, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/--upload-pack=x");
   assert.equal(defaultRemoteBranch(f.main), null);
+});
+
+test("work merged by squash, its branch deleted on the server, comes back free without a fetch by hand", () => {
+  const f = fixture({ pool: { size: 1 } });
+  take(f.main, f.options);
+  git(f.slot(1), "checkout", "-q", "-b", "feat/x");
+  write(f.slot(1), "src/x.js", "x\n");
+  git(f.slot(1), "add", "-A");
+  git(f.slot(1), "commit", "-qm", "x");
+  git(f.slot(1), "push", "-q", "origin", "feat/x");
+  const merged = elsewhere(f, (other) => { write(other, "src/x.js", "x\n"); git(other, "push", "-q", "origin", "--delete", "feat/x"); });
+  giveBack(f.main, "1", f.options);
+  assert.equal(git(f.slot(1), "rev-parse", "HEAD"), merged);
+  // A copy on its way back is nobody's to take, even when the session that held it is gone.
+  const file = join(f.main, ".git", "cs-worktree-pool.json");
+  writeFileSync(file, JSON.stringify({ slots: { 1: { pid: DEAD, since: new Date().toISOString(), returning: process.ppid, busySince: new Date().toISOString() } } }));
+  assert.match(take(f.main, f.options).states[0].why, /being handed over right now/);
+  // The server's default branch changes its name: the number and the commit follow.
+  writeFileSync(file, JSON.stringify({ freed: { 1: new Date().toISOString() } }));
+  git(f.main, "push", "-q", "origin", "origin/main:refs/heads/trunk");
+  git(join(f.base, "remote.git"), "symbolic-ref", "HEAD", "refs/heads/trunk");
+  const got = take(f.main, f.options);
+  assert.equal(got.branch, "origin/trunk");
+  // A branch that ignored its output: on the default branch those files are work again, so it stays.
+  git(got.path, "checkout", "-q", "-b", "feat/y");
+  write(got.path, ".gitignore", "bin/\n.env\nreports/\n");
+  git(got.path, "commit", "-qam", "y");
+  git(got.path, "push", "-q", "origin", "feat/y");
+  write(got.path, "reports/r.txt", "r\n");
+  assert.throws(() => giveBack(f.main, "1", f.options), /shows 1 file of its own/);
+  assert.equal(git(got.path, "rev-parse", "--abbrev-ref", "HEAD"), "feat/y", "left where it was");
+  // An edit hidden from git is work too.
+  rmSync(join(got.path, "reports"), { recursive: true });
+  git(got.path, "update-index", "--skip-worktree", "src/app.js");
+  assert.equal(hiddenEdit(got.path), null);
+  write(got.path, "src/app.js", "local\n");
+  assert.throws(() => giveBack(f.main, "1", f.options), /hidden from git in src\/app.js/);
 });
 
 test("a copy with a submodule follows it, and comes back free", () => {
@@ -238,6 +286,7 @@ test("a copy with a submodule follows it, and comes back free", () => {
   git(f.main, "push", "-q", "origin", "main");
   giveBack(f.main, "1", f.options);
   assert.equal(stateOf(f, 1).state, "free");
+  assert.equal(git(join(f.slot(1), "lib"), "rev-parse", "HEAD"), git(lib, "rev-parse", "HEAD"));
 });
 
 test("the caller: the session that runs the command, a terminal, or nobody that can be watched", () => {
@@ -360,10 +409,17 @@ test("the sweep removes an idle copy outside the pool made after the declaration
   rmSync(join(secret, ".env"));
   write(secret, "bin/hand.bin", "by hand\n");
   assert.equal(ignoredWork(secret, ["out"]), "bin/", "a repository's own list replaces the usual build folders");
+  assert.equal(ignoredWork(secret, ["bin"]), null);
+  write(secret, "src/bin/tracked.sh", "x\n");
+  git(secret, "add", "-f", "src/bin/tracked.sh");
+  write(secret, "src/bin/.env", "KEY=1\n");
+  assert.equal(ignoredWork(secret, ["bin"]), "src/bin/.env", "a secret beside tracked files is no build output");
   // Another name or number starts the count again: copies that were the pool's become older ones.
   const seen = poolSeenAt(f.main, { size: 2, name: "{repo}-wt{n}" });
   assert.equal(poolSeenAt(f.main, { size: 2, name: "{repo}-wt{n}" }, { now: LATER }), seen);
   assert.equal(poolSeenAt(f.main, { size: 2, name: "wt-{n}" }, { now: LATER }), LATER);
+  git(f.main, "tag", "origin/main");
+  assert.equal(defaultRemoteBranch(f.main), "origin/main", "a tag of that name changes nothing");
 });
 
 test("without a declaration the sweep removes nothing more, and says once that copies pile up", () => {
@@ -402,6 +458,12 @@ test("a worktree add is read in the command, never in a text that mentions one",
   assert.deepEqual(paths("cd //server/share && git worktree add x"), []);
   assert.deepEqual(paths('S=../app-wt2; git worktree add --detach "$S"'), ["app-wt2"]);
   assert.deepEqual(paths("$s = '../app-wt2'\ngit worktree add --detach $s", { powershell: true }), ["app-wt2"]);
+  assert.deepEqual(paths("pushd /elsewhere; git status; popd; git worktree add ../x"), ["x"]);
+  assert.deepEqual(paths("git --git-dir=/o/.git worktree add ../x; GIT_DIR=/o/.git git worktree add ../x"), []);
+  assert.deepEqual(paths("pwsh -c ".repeat(12_000) + "git worktree add ../x"), []);
+  assert.equal(asksIsolation("agent('x', { isolation: 'worktree' })"), true);
+  assert.equal(asksIsolation('agent("x", {"isolation": "worktree"})'), true);
+  assert.equal(asksIsolation("// never isolation: 'worktree'\nagent(`no isolation: 'worktree' here`, {})"), false);
   assert.deepEqual(paths("bash -c 'git worktree add ../x'"), ["x"]);
   assert.deepEqual(paths("git commit -m @'\ngit worktree add ../x\n'@", { powershell: true }), []);
   assert.equal(worktreeAdds("git -C '/d/My App' worktree add ../q", "C:\\r", { platform: "win32" })[0].dir.replace(/\\/g, "/").endsWith("d:/My App"), true);

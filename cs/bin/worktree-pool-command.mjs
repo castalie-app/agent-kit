@@ -68,8 +68,11 @@ const GIT_VALUE = new Set(["-C", "-c", "--git-dir", "--work-tree", "--namespace"
 const ADD_VALUE = new Set(["-b", "-B", "--reason"]);
 
 /** `[{ dir, path }]`: where each call runs, and the folder it creates, null when only the shell knows it. */
-export function worktreeAdds(command, cwd, { powershell = false, platform = process.platform } = {}) {
+export function worktreeAdds(command, cwd, { powershell = false, platform = process.platform, depth = 0 } = {}) {
+  // A command that long or that nested is nobody's typing, and reading it must not outlast the hook.
+  if (depth > 4 || String(command || "").length > 64_000) return [];
   const found = [];
+  const stack = [];
   const variables = new Map([["HOME", homedir()], ["USERPROFILE", homedir()], ["PWD", cwd]]);
   let dir = cwd;   // null once a `cd` went where only the shell knows: what follows is not judged
   for (const all of simpleCommands(command, powershell)) {
@@ -82,7 +85,9 @@ export function worktreeAdds(command, cwd, { powershell = false, platform = proc
     const first = all.findIndex((w) => !LEADING.test(w));
     if (first < 0) continue;
     const words = all.slice(first);
+    if (/^(?:popd|Pop-Location)$/i.test(words[0])) { dir = stack.pop() ?? null; continue; }
     if (/^(?:cd|pushd|chdir|sl|Set-Location|Push-Location)$/i.test(words[0])) {
+      if (/^pu/i.test(words[0])) stack.push(dir);
       dir = folder(words.slice(1).find((w) => !w.startsWith("-")) ?? "~", dir, variables, platform);
       continue;
     }
@@ -91,14 +96,15 @@ export function worktreeAdds(command, cwd, { powershell = false, platform = proc
     if (shell) {
       const at = words.findIndex((w) => (shell[2] ? /^-c(?:ommand)?$/i : /^-\w*c$/).test(w));
       if (at > 0 && words[at + 1] && dir !== null) {
-        found.push(...worktreeAdds(shell[2] ? words.slice(at + 1).join(" ") : words[at + 1], dir, { powershell: !!shell[2], platform }));
+        found.push(...worktreeAdds(shell[2] ? words.slice(at + 1).join(" ") : words[at + 1], dir, { powershell: !!shell[2], platform, depth: depth + 1 }));
       }
       continue;
     }
     if (!/^(?:.*[\\/])?git(?:\.exe)?$/i.test(words[0])) continue;
-    let at = dir, i = 1;
+    let at = all.slice(0, first).some((w) => w.startsWith("GIT_DIR=")) ? null : dir, i = 1;
     for (; i < words.length && words[i].startsWith("-"); i++) {
       if (words[i] === "-C") at = folder(words[i + 1], at, variables, platform);
+      if (words[i].startsWith("--git-dir")) at = null;   // another repository than the folder's
       if (GIT_VALUE.has(words[i])) i++;
     }
     if (words[i] !== "worktree" || words[i + 1] !== "add" || at === null) continue;
@@ -111,4 +117,21 @@ export function worktreeAdds(command, cwd, { powershell = false, platform = proc
     found.push({ dir: at, path: folder(path, at, variables, platform) });
   }
   return found;
+}
+
+/** Whether a workflow script gives an agent its own worktree: the property itself, not a comment or a prompt naming it. */
+export function asksIsolation(script) {
+  const text = String(script || "");
+  let code = "";   // the script without its comments, each string replaced by a mark
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === "/" && text[i + 1] === "/") { while (i + 1 < text.length && text[i + 1] !== "\n") i++; continue; }
+    if (c === "/" && text[i + 1] === "*") { const end = text.indexOf("*/", i + 2); i = end < 0 ? text.length : end + 1; continue; }
+    if (c !== "'" && c !== "\"" && c !== "`") { code += c; continue; }
+    let value = "";
+    for (i++; i < text.length && text[i] !== c; i++) { if (text[i] === "\\") i++; value += text[i] ?? ""; }
+    if (value === "worktree" && /\bisolation\s*:\s*$/.test(code.slice(-40))) return true;
+    code += value === "isolation" ? "isolation" : "\u0001";
+  }
+  return false;
 }

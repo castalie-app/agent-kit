@@ -33,6 +33,9 @@ import { join } from "node:path";
 import { homedir } from "node:os";
 import { execFileSync } from "node:child_process";
 
+// On Windows, never a `git.exe` found in the folder the session stands in (worktree-settings.mjs).
+process.env.NoDefaultCurrentDirectoryInExePath = "1";
+
 // Under `cs`, beside the stamps of the other hooks.
 const STAMPS = join(homedir(), ".claude", "cs", "stamps");
 

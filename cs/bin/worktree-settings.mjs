@@ -44,6 +44,10 @@ export const KIT_ENTRY = { source: { source: "github", repo: KIT_REPOSITORY }, a
 /** Folders an agent copy always keeps: its settings and skills, the sweep's own declarations, git. */
 export const NEVER_EXCLUDED = [".claude", ".castalie", ".git"];
 
+// Windows looks for a program in the current folder before the PATH: a `git.exe` committed at the root of
+// a copy would run in place of git, unattended. Set on this process, whose environment the search reads.
+process.env.NoDefaultCurrentDirectoryInExePath = "1";
+
 const GIT_ENV = { ...process.env, GIT_OPTIONAL_LOCKS: "0", GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never" };
 
 function git(cwd, args, timeout = 30_000) {
@@ -219,7 +223,7 @@ export function settingsFindings(root, ref = "HEAD", name = basename(root)) {
   const worktreesText = fileAt(root, ref, WORKTREES_FILE);
   const pool = readPool(worktreesText);
   if (pool?.invalid) {
-    findings.push({ key: `pool:invalid@${ref}`, line: `cs worktrees · ${name}: .castalie/worktrees.json on ${ref} cannot be read — ${pool.invalid}. No working copy is handed out until it is fixed.` });
+    findings.push({ key: `pool:invalid@${ref}`, line: `cs worktrees · ${name}: .castalie/worktrees.json on ${shown(ref)} cannot be read — ${pool.invalid}. No working copy is handed out until it is fixed.` });
   }
   const state = sparseState({ tracked: trackedTopLevel(root, ref), worktreesText, settingsText: committedSettings });
   if (state.declared && !state.inSync) {
@@ -249,7 +253,8 @@ function realPlace(path) {
 /**
  * `.castalie/worktrees.json`'s `pool`: null when the file declares none, `{ off: true }` for
  * `"pool": false` (a project with a mechanism of its own), `{ invalid }` with the reason, else
- * `{ size, name }`. A name carries `{n}` once, and `{repo}` stands for the main checkout's folder.
+ * `{ size, name }`. A name carries `{n}` once, and `{repo}` stands for the main checkout's folder. It
+ * holds no space and 40 characters at most: the commands print it to an agent, and a sentence has no place in it.
  */
 export function readPool(text) {
   const parsed = parseJson(text);
@@ -261,8 +266,8 @@ export function readPool(text) {
   if (!Number.isInteger(pool.size) || pool.size < 1 || pool.size > MAX_POOL_SIZE) return { invalid: `\`pool.size\` is not a whole number from 1 to ${MAX_POOL_SIZE}` };
   const name = pool.name === undefined ? DEFAULT_SLOT_NAME : String(pool.name);
   const plain = name.replace("{repo}", "").replace("{n}", "");
-  if (!name.includes("{n}") || !/^[\p{L}\p{N}._ -]*$/u.test(plain) || /^[. ]|[. ]$/.test(name)) {
-    return { invalid: "`pool.name` is not a plain folder name carrying {n} once" };
+  if (!name.includes("{n}") || name.length > 40 || !/^[\p{L}\p{N}._-]*$/u.test(plain) || /^[.-]|\.$/.test(name)) {
+    return { invalid: "`pool.name` is not a plain folder name, 40 characters at most without a space, carrying {n} once" };
   }
   return { size: pool.size, name };
 }
