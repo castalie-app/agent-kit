@@ -326,7 +326,7 @@ test("an agent never gives back, nor resumes, the copy another agent of its sess
   }
   assert.equal(git(second.path, "rev-parse", "--abbrev-ref", "HEAD"), "feat/b");
   assert.equal(stateOf(f, 1).number, second.number, "`pool` shows it, for whoever lost it");
-  assert.throws(() => giveBack(f.main, first.number, f.options), (e) => /leave it alone/.test(e.message) && !e.message.includes(second.number) && !/pool/.test(e.message));
+  assert.throws(() => giveBack(f.main, first.number, f.options), (e) => /leave the copy alone/.test(e.message) && !e.message.includes(second.number) && !/pool/.test(e.message));
   assert.throws(() => giveBack(f.slot(1), "1-K3", f.options), /is not a number/, "a mistyped number is never read as a folder");
   // The list a refused `take` prints never hands out the others' numbers.
   take(f.main, f.options);
@@ -339,7 +339,7 @@ test("an agent never gives back, nor resumes, the copy another agent of its sess
   const register = readRegister(f.main);
   const { key, ...older } = register.slots[1];
   writeFileSync(file, JSON.stringify({ ...register, slots: { 1: older } }));
-  assert.throws(() => giveBack(f.main, first.number, f.options), /is over/);
+  assert.throws(() => giveBack(f.main, first.number, f.options), /is not what copy 1 is held under now/);
   writeFileSync(file, JSON.stringify(register));
   giveBack(f.main, second.number, f.options);
   // Once its session ended, the number alone is enough.
@@ -355,11 +355,14 @@ test("the reminder after a merge names the copy's number only to the session tha
   git(got.path, "checkout", "-q", "-b", "feat/x");
   const remind = (session, text) => {
     const transcript = join(f.base, `${session}.jsonl`);
-    writeFileSync(transcript, `gh pr merge 1\n${text}`);
+    writeFileSync(transcript, text);
     return spawnSync(process.execPath, [join(HERE, "..", "hooks", "slot-given-back.mjs")], { input: JSON.stringify({ session_id: session, transcript_path: transcript, cwd: got.path }), encoding: "utf8", env: { ...process.env, HOME: f.base, USERPROFILE: f.base } }).stdout;
   };
-  assert.equal(remind("other", "1-zzzz"), "");
-  assert.match(remind("mine", got.number), new RegExp(`give-back ${got.number}`));
+  assert.equal(remind("other", "1-zzzz gh pr merge 1"), "");
+  assert.equal(remind("orchestrator", `gh pr merge 1 ${got.number}`), "", "taken after the merge, for one of its agents");
+  assert.match(remind("mine", `${got.number} gh pr merge 1`), new RegExp(`give-back ${got.number}`));
+  orphan(f, 1);
+  assert.match(remind("next", "gh pr merge 1"), /give-back 1`/);
 });
 
 test("the caller: the session that runs the command, a terminal, or nobody that can be watched", () => {
@@ -531,6 +534,8 @@ test("a worktree add is read in the command, never in a text that mentions one",
   process.env.CS_TEST_REPO = cwd;
   assert.deepEqual(paths('git -C "$CS_TEST_REPO" worktree add ../x'), ["x"], "a variable of the session is known here too");
   assert.deepEqual(paths('for CS_TEST_REPO in a b; do git -C "$CS_TEST_REPO" worktree add ../x; done'), []);
+  assert.deepEqual(paths('read -p "where " OTHER CS_TEST_REPO; git -C "$CS_TEST_REPO" worktree add ../x'), []);
+  assert.deepEqual(paths("$Env:CS_TEST_REPO = (Get-Item a).FullName\ngit -C $env:CS_TEST_REPO worktree add ../x", { powershell: true }), []);
   assert.deepEqual(paths("git -C $CS_TEST_REPO worktree add ../x", { powershell: true }), []);
   assert.deepEqual(paths("git -C $env:CS_TEST_REPO worktree add ../x", { powershell: true }), ["x"]);
   delete process.env.CS_TEST_REPO;

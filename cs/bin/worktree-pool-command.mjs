@@ -75,13 +75,17 @@ export function worktreeAdds(command, cwd, { powershell = false, platform = proc
   const stack = [];
   const variables = new Map([["HOME", homedir()], ["USERPROFILE", homedir()], ["PWD", cwd]]);
   // The session's own variables, unless the command gives the name a value this reading cannot know.
-  const assigned = new Set([...String(command).matchAll(/\b(?:for|foreach|read|declare|local|typeset|set)\b[\s(]+(?:-\w+\s+)*\$?(\w+)/gi)].map((m) => m[1]));
-  for (const m of String(command).matchAll(/\$(\w+)\s*=(?!=)/g)) assigned.add(m[1]);
+  // Names are compared without their case: at worst one more command is not judged.
+  const assigned = new Set();
+  for (const m of String(command).matchAll(/\b(?:for|foreach|read|declare|local|typeset|mapfile|readarray)\b([^;&|\n]*)/gi)) {
+    for (const word of m[1].match(/\w+/g) || []) assigned.add(word.toLowerCase());
+  }
+  for (const m of String(command).matchAll(/\$(?:env:)?(\w+)\s*=(?!=)/gi)) assigned.add(m[1].toLowerCase());
   // Two shells, two spellings: `$NAME` in Bash, in its exact case, `$env:NAME` alone in PowerShell.
-  variables.session = (name, env) => (powershell ? !!env : !env && !assigned.has(name) && Object.keys(process.env).includes(name)) ? process.env[name] : undefined;
+  variables.session = (name, env) => (!assigned.has(name.toLowerCase()) && (powershell ? !!env : !env && Object.keys(process.env).includes(name)) ? process.env[name] : undefined);
   let dir = cwd;   // null once a `cd` went where only the shell knows: what follows is not judged
   for (const all of simpleCommands(command, powershell)) {
-    const set = powershell ? (all[1] === "=" && all.length === 3 && /^\$(?:env:)?(\w+)$/.exec(all[0])) : null;
+    const set = powershell ? (all[1] === "=" && all.length === 3 && /^\$(?:env:)?(\w+)$/i.exec(all[0])) : null;
     if (set) { variables.set(set[1], all[2]); continue; }
     if (all.every((w, i) => /^[A-Za-z_]\w*=/.test(w) || (i === 0 && w === "export"))) {
       for (const w of all) if (w.includes("=")) variables.set(w.slice(0, w.indexOf("=")), w.slice(w.indexOf("=") + 1));

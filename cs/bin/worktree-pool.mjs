@@ -142,7 +142,7 @@ function busyWith(entry, alive, now) {
 }
 
 /** Whether the process an entry names is still the one that took the copy. */
-function holderAlive(entry, sessions, alive) {
+export function holderAlive(entry, sessions, alive) {
   if (!entry.pid) return true;   // nothing to watch: only `give-back`, or a day untouched, frees it
   if (!alive(entry.pid)) return false;
   // The same pid on another process, when Claude Code's own file for it says so. A file not seen proves
@@ -501,7 +501,7 @@ function refuseIfHeld(n, key, path, register, caller, { configDirs, alive }) {
   if (printed && (entry.key ?? null) !== key && holderAlive(entry, sessions, alive)) {
     const whose = `held${entry.for ? ` for « ${shown(entry.for)} »` : ""}`;
     throw new PoolError(key
-      ? `${n}-${key} is over: copy ${n} was given back, and is now ${whose}. There is nothing to give back; leave it alone.`
+      ? `${n}-${key} is not what copy ${n} is held under now: it is ${whose}. Given back or resumed since, or mistyped: check the number your own \`take\` printed. If you already gave it back, leave the copy alone.`
       : `copy ${n} is ${whose}. If that is your work, name it by the full number \`take\` printed for it (\`cs worktrees pool\` shows it again); otherwise leave it alone.`);
   }
   if (key && !entry) throw new PoolError(`nobody holds copy ${n} any more: ${n}-${key} is over. If its work is yours and still there, \`give-back ${n}\` puts the copy back.`);
