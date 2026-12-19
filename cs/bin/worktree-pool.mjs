@@ -29,7 +29,7 @@
 // refuse, and a question it cannot answer keeps the copy.
 
 import { randomInt } from "node:crypto";
-import { existsSync, readdirSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { stableCliPath } from "./agent-tasks.mjs";
@@ -81,7 +81,9 @@ export const handOut = (n, entry) => (entry?.key ? `${n}-${entry.key}` : String(
 /** `{ slots: { "<n>": entry }, freed: { "<n>": ISO date } }`. */
 export function readRegister(main) {
   const file = registerFile(main);
-  const register = readJson(file, null);
+  let register = readJson(file, null);
+  // On Windows a file being replaced cannot be read for an instant: only one that stays unreadable is.
+  for (let attempt = 0; register === null && existsSync(file) && attempt < 40; attempt++) { sleep(50); register = readJson(file, null); }
   // Unreadable is not empty: read as « nobody holds anything », it would hand out every held copy.
   if (register === null && existsSync(file)) {
     throw new PoolError(`${file} cannot be read: no copy is handed out. Delete it once no session works in the pool.`);
@@ -89,13 +91,15 @@ export function readRegister(main) {
   return { slots: register?.slots || {}, freed: register?.freed || {} };
 }
 
-function writeRegister(main, register) {
+/** False, and nothing written, once the lock is no longer ours: somebody else has read the register since. */
+function writeRegister(main, register, lock) {
   const file = registerFile(main);
   const draft = `${file}.${process.pid}`;
   writeFileSync(draft, JSON.stringify(register, null, 2), "utf8");
   // On Windows a reader that has the file open refuses the rename for an instant.
   for (let attempt = 0; ; attempt++) {
-    try { renameSync(draft, file); return; }
+    if (!lock.held()) { rmSync(draft, { force: true }); return false; }
+    try { renameSync(draft, file); return true; }
     catch (error) { if (attempt >= 20) throw error; sleep(50); }
   }
 }
@@ -110,7 +114,7 @@ function withRegister(main, change, waitMs = 120_000) {
         const register = readRegister(main);
         const answer = change(register);
         // A lock lost meanwhile means somebody else is choosing: what was read may be stale, start again.
-        if (lock.held()) { writeRegister(main, register); return answer; }
+        if (writeRegister(main, register, lock)) return answer;
       } finally { lock.release(); }
     }
     if (Date.now() > until) throw new PoolError("another session has held the pool's register for two minutes: try again.");
@@ -137,8 +141,8 @@ export function callerOf({ env = process.env, sessions = [], pid = null, tty = !
 /** The command at work on a copy right now, taking it or giving it back: its pid, or null. */
 function busyWith(entry, alive, now) {
   const pid = entry?.returning ?? entry?.preparing;
-  // A pid outlives its command only by being given to another: no hand-over lasts an hour.
-  return pid && alive(pid) && now - (Date.parse(entry.busySince) || now) < HOUR ? pid : null;
+  // A machine asleep for the night wakes with its command still at work: only a day says the pid was given to another.
+  return pid && alive(pid) && now - (Date.parse(entry.busySince) || now) < 24 * HOUR ? pid : null;
 }
 
 /** Whether the process an entry names is still the one that took the copy. */
@@ -382,7 +386,8 @@ const entryOf = (register, n) => JSON.stringify([register.slots[n] ?? null, regi
 
 /**
  * Chooses a copy and reserves it. Git's scans run outside the lock; under it, only what can have changed
- * since is looked at again, and a copy that moved is scanned anew. `{ slot }`, or `{ states }`.
+ * since is looked at again, and a copy that moved is scanned anew. `{ slot, before }`, `before` being the
+ * live holder's entry a forgotten copy is taken from, or `{ states }`.
  */
 function reserve(base, options, refused, entry) {
   const { main, pool } = base;
@@ -410,16 +415,18 @@ function reserve(base, options, refused, entry) {
       return { states: full };
     }
     options.beforeReserving?.(slot);   // a test takes copies here, between the choice and the lock
+    let before = null;
     const reserved = withRegister(main, (register) => {
       const moved = entryOf(register, slot.n) !== judged.get(slot.n)
         || existsSync(slot.path) !== slot.onDisk
         || (slot.onDisk && (gitActivity(slot.path) !== slot.activity || sessionOpenIn(slot.path, liveSessions(context.configDirs, context.alive))));
       if (moved) return false;
+      before = slot.state === "forgotten" ? register.slots[slot.n] : null;
       register.slots[slot.n] = { ...entry, since: new Date().toISOString(), preparing: process.pid, busySince: new Date().toISOString(), ...(slot.state === "absent" ? { creating: true } : {}) };
       delete register.freed[slot.n];
       return true;
     });
-    if (reserved) return { slot };
+    if (reserved) return { slot, before };
     seen.delete(slot.n);
   }
 }
@@ -448,7 +455,7 @@ export function take(dir, { label = null, pid = null, wait = 0, env, tty, parent
     const { main, pool, defaultBranch, online } = base;
     const head = git(main, ["rev-parse", "--verify", `${defaultBranch ? `refs/remotes/${defaultBranch}` : "HEAD"}^{commit}`]);
     if (!head.ok) throw new PoolError("the default branch names no commit here: nothing to put a copy on.");
-    const { slot, states } = reserve(base, options, refused, entry);
+    const { slot, before, states } = reserve(base, options, refused, entry);
     if (!slot) {
       const full = { full: true, main, pool, states };
       if (Date.now() >= until) return full;
@@ -460,15 +467,22 @@ export function take(dir, { label = null, pid = null, wait = 0, env, tty, parent
       continue;
     }
     const problem = prepare(main, slot, head.out);
-    withRegister(main, (register) => {
+    options.afterPreparing?.(slot);   // a test gives the copy to another here
+    const ours = withRegister(main, (register) => {
       const held = register.slots[slot.n];
-      if (!problem) { for (const mark of ["preparing", "creating", "busySince"]) delete held?.[mark]; return; }
+      // Given to another meanwhile: theirs, whatever was done here, and this taker chooses again.
+      if (held?.key !== entry.key || held.preparing !== process.pid) return false;
+      if (!problem) { for (const mark of ["preparing", "creating", "busySince"]) delete held[mark]; return true; }
       // A removal git could not finish: the entry goes on saying what that folder is.
-      if (slot.unfinished) { if (held) delete held.preparing; return; }
+      if (slot.unfinished) { delete held.preparing; return true; }
+      // A holder who is still there keeps the copy nobody could take from them.
+      if (before) { register.slots[slot.n] = before; return true; }
       delete register.slots[slot.n];
       // The attempt itself moved git's files in it: without this, it would read as somebody's hand.
       register.freed[slot.n] = new Date().toISOString();
+      return true;
     });
+    if (!ours) continue;
     if (!problem) {
       const never = slot.state === "absent" ? unsavedWork(slot.path, base) : null;
       return { n: slot.n, number: handOut(slot.n, entry), path: slot.path, size: pool.size, commit: head.out, branch: defaultBranch, online, ...(never ? { never } : {}) };

@@ -705,45 +705,51 @@ function emptyTrash(trash) {
   }
 }
 
+const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+
+/** Deletes a small file. Windows refuses for an instant while another process reads or deletes it. */
+function drop(file) {
+  for (let attempt = 0; attempt < 20; attempt++) {
+    try { rmSync(file, { force: true }); return; } catch { pause(25); }
+  }
+}
+
 /**
- * A lock file created exclusively, taken over only when its holder is dead — or older than `staleMs`,
+ * A lock file created exclusively, taken over only when its holder is dead, or older than `staleMs`
  * for a pid reused by another process. Returns `{ held(), release() }`, or null while another holds it.
  *
- * THE TAKE-OVER HAS A LOCK OF ITS OWN. An abandoned file is deleted by one process at a time, which reads
- * it again first: without that, a file released and taken anew between two readings was moved from under its
- * live holder, and two processes held the lock at once (19 December 2026, two takers given one copy).
+ * THE RIGHT TO TAKE OVER IS ITSELF A FILE, named after the very lock it removes. Two processes that both
+ * saw a lock abandoned used to delete it in turn, the second one deleting its new holder's: two held it at
+ * once (19 December 2026, two takers given one copy). Each lock has its own id, so a right never serves
+ * twice, and whoever is late reads another lock and leaves it. A right left by a killed process is never
+ * deleted from under anybody: the next one takes the number after it.
  */
 export function takeFileLock(file, staleMs) {
   mkdirSync(dirname(file), { recursive: true });
   const body = JSON.stringify({ pid: process.pid, at: new Date().toISOString(), id: randomUUID() });
-  const read = () => { try { return readFileSync(file, "utf8"); } catch { return null; } };
-  const held = () => read() === body;
-  const create = (path, text) => { try { writeFileSync(path, text, { encoding: "utf8", flag: "wx" }); return true; } catch { return false; } };
-  const lock = { held, release: () => { if (held()) rmSync(file, { force: true, maxRetries: 5 }); } };
-  if (create(file, body)) return lock;
+  const read = (path) => { try { return readFileSync(path, "utf8"); } catch { return null; } };
+  const held = () => read(file) === body;
+  const create = (path) => { try { writeFileSync(path, body, { encoding: "utf8", flag: "wx" }); return true; } catch { return false; } };
+  const lock = { held, release: () => { if (held()) drop(file); } };
+  if (create(file)) return lock;
 
-  const abandoned = (text) => {
-    if (text === null) return false;   // released in the meantime: nothing to take over, the next try creates it
+  const abandoned = (path, text) => {
+    if (text === null) return false;   // gone in the meantime: nothing to take over, the next try creates it
     let holder = {};
     try { holder = JSON.parse(text); } catch { /* being written, or cut short */ }
-    if (!holder.pid) { const at = mtime(file); return at > 0 && Date.now() - at > 10_000; }
+    if (!holder.pid) { const at = mtime(path); return at > 0 && Date.now() - at > 10_000; }
     return !isAlive(Number(holder.pid)) || Date.now() - Date.parse(holder.at || 0) >= staleMs;
   };
-  const seen = read();
-  if (!abandoned(seen)) return null;
-  const turn = `${file}.takeover`;
-  if (!create(turn, body)) {
-    // Left by a process killed in the instant it lasts.
-    const at = mtime(turn);
-    if (at > 0 && Date.now() - at > 60_000) rmSync(turn, { force: true });
-    return null;
-  }
+  const seen = read(file);
+  if (!abandoned(file, seen)) return null;
+  const right = (k) => `${file}.${createHash("sha256").update(seen).digest("hex").slice(0, 12)}-${k}`;
+  let k = 0;
+  while (!create(right(k))) if (!abandoned(right(k), read(right(k))) || ++k > 50) return null;
   try {
-    // Only whoever has the turn deletes an abandoned file, and its holder is gone: what is read here stays.
-    if (read() !== seen) return null;
-    rmSync(file, { force: true, maxRetries: 5 });
-    return create(file, body) ? lock : null;
-  } finally { rmSync(turn, { force: true, maxRetries: 5 }); }
+    if (read(file) !== seen) return null;
+    drop(file);
+    return create(file) ? lock : null;
+  } finally { for (; k >= 0; k--) drop(right(k)); }
 }
 
 /** One pass per repository at a time. */

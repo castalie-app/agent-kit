@@ -1,7 +1,8 @@
 // `cs worktrees take | give-back | pool` and the guard hook, replayed on throwaway repositories. No network.
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
@@ -10,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import { asksIsolation, worktreeAdds } from "./worktree-pool-command.mjs";
 import { callerOf, giveBack, PoolError, poolState, readRegister, resume, runPool, take } from "./worktree-pool.mjs";
 import { poolOf, readPool, slotNumber, slotPath } from "./worktree-settings.mjs";
-import { defaultRemoteBranch, gitDirOf, hiddenEdit, ignoredWork, poolSeenAt, sweepRepo } from "./worktree-sweep.mjs";
+import { defaultRemoteBranch, gitDirOf, hiddenEdit, ignoredWork, poolSeenAt, sweepRepo, takeFileLock } from "./worktree-sweep.mjs";
 
 const HOUR = 3_600_000;
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -170,6 +171,47 @@ test("the register's lock has one holder at a time, and an abandoned one is take
   assert.equal(Number(readFileSync(join(dir, "count"), "utf8")), added, "two holders at once lose an addition");
 });
 
+test("a right to take over left by a killed process holds nobody up, and none is left behind", () => {
+  const dir = mkdtempSync(join(tmpdir(), "cs-lock-"));
+  const file = join(dir, "lock");
+  const left = JSON.stringify({ pid: DEAD, at: new Date().toISOString(), id: "x" });
+  writeFileSync(file, left);
+  const right = `${file}.${createHash("sha256").update(left).digest("hex").slice(0, 12)}`;
+  writeFileSync(`${right}-0`, JSON.stringify({ pid: DEAD, at: new Date().toISOString() }));
+  // Somebody alive is taking it over: wait for them.
+  writeFileSync(`${right}-1`, JSON.stringify({ pid: process.ppid, at: new Date().toISOString() }));
+  assert.equal(takeFileLock(file, 600_000), null);
+  writeFileSync(`${right}-1`, JSON.stringify({ pid: DEAD, at: new Date().toISOString() }));
+  const lock = takeFileLock(file, 600_000);
+  assert.ok(lock?.held());
+  assert.deepEqual(readdirSync(dir), ["lock"]);
+  lock.release();
+  assert.deepEqual(readdirSync(dir), []);
+});
+
+test("a copy given to another while it was being prepared stays theirs, and this taker gets the next one", () => {
+  const f = fixture({ pool: { size: 2 } });
+  const file = join(f.main, ".git", "cs-worktree-pool.json");
+  const theirs = { pid: process.pid, key: "cccc", since: new Date().toISOString() };
+  let calls = 0;
+  const got = take(f.main, { ...f.options, afterPreparing: () => { if (!calls++) writeFileSync(file, JSON.stringify({ slots: { 1: theirs } })); } });
+  assert.equal(got.n, 2);
+  assert.deepEqual(readRegister(f.main).slots[1], theirs);
+  // A command still at work after a night asleep keeps its copy.
+  const busySince = new Date(Date.now() - 10 * HOUR).toISOString();
+  writeFileSync(file, JSON.stringify({ slots: { 1: { ...theirs, creating: true, preparing: process.ppid, busySince } } }));
+  assert.equal(stateOf(f, 1).state, "taken");
+});
+
+test("a register that cannot be read for an instant is read again", () => {
+  const f = fixture();
+  const file = join(f.main, ".git", "cs-worktree-pool.json");
+  writeFileSync(file, "");
+  const child = spawn(process.execPath, ["-e", `require("fs").writeFileSync(${JSON.stringify(file)}, '{"slots":{"1":{"key":"dddd"}}}')`]);
+  assert.equal(readRegister(f.main).slots[1].key, "dddd");
+  child.kill();
+});
+
 test("a copy with a modified file, a new file, or a commit pushed nowhere is neither handed out nor reset", () => {
   const f = fixture({ pool: { size: 3 } });
   for (let n = 1; n <= 3; n++) take(f.main, f.options);
@@ -228,6 +270,11 @@ test("an ignored file the default branch now tracks is never overwritten", () =>
   git(f.main, "fetch", "-q");
   assert.throws(() => giveBack(f.main, held(f, 1), f.options), /stays as it is/);
   assert.equal(readFileSync(join(f.slot(1), "bin", "plan.md"), "utf8"), "MY WORK\n");
+  const holder = held(f, 1);
+  const days = take(f.main, { ...f.options, now: Date.now() + 72 * HOUR });
+  assert.equal(days.n, 2, "git refuses copy 1, forgotten for days");
+  assert.equal(held(f, 1), holder, "its holder is still there and keeps it");
+  giveBack(f.main, days.number, f.options);
   orphan(f, 1);
   assert.equal(take(f.main, f.options).n, 2, "git refuses copy 1, the next one is given");
   assert.equal(readFileSync(join(f.slot(1), "bin", "plan.md"), "utf8"), "MY WORK\n");
