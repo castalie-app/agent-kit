@@ -59,7 +59,7 @@
 //   cs worktrees uninstall
 
 import { execFileSync, spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   appendFileSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync,
   statSync, writeFileSync,
@@ -705,37 +705,51 @@ function emptyTrash(trash) {
   }
 }
 
+const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+
+/** Deletes a small file. Windows refuses for an instant while another process reads or deletes it. */
+function drop(file) {
+  for (let attempt = 0; attempt < 20; attempt++) {
+    try { rmSync(file, { force: true }); return; } catch { pause(25); }
+  }
+}
+
 /**
- * A lock file created exclusively, taken over only when its holder is dead — or older than `staleMs`,
+ * A lock file created exclusively, taken over only when its holder is dead, or older than `staleMs`
  * for a pid reused by another process. Returns `{ held(), release() }`, or null while another holds it.
+ *
+ * THE RIGHT TO TAKE OVER IS ITSELF A FILE, named after the very lock it removes. Two processes that both
+ * saw a lock abandoned used to delete it in turn, the second one deleting its new holder's: two held it at
+ * once (19 December 2026, two takers given one copy). Each lock has its own id, so a right never serves
+ * twice, and whoever is late reads another lock and leaves it. A right left by a killed process is never
+ * deleted from under anybody: the next one takes the number after it.
  */
 export function takeFileLock(file, staleMs) {
   mkdirSync(dirname(file), { recursive: true });
-  const body = JSON.stringify({ pid: process.pid, at: new Date().toISOString() });
-  const held = () => { try { return readFileSync(file, "utf8") === body; } catch { return false; } };
-  for (let attempt = 0; attempt < 2; attempt++) {
-    try {
-      writeFileSync(file, body, { encoding: "utf8", flag: "wx" });
-      return { held, release: () => { if (held()) rmSync(file, { force: true }); } };
-    } catch (error) {
-      if (error.code !== "EEXIST") return null;
-      const { pid, at } = readJson(file, {});
-      // Empty for the instant between its creation and its content: held by whoever is writing it.
-      if (!pid && Date.now() - mtime(file) < 10_000) return null;
-      if (pid && isAlive(Number(pid)) && Date.now() - Date.parse(at || 0) < staleMs) return null;
-      // A dead holder's file, taken over once: renamed aside and compared with what was read, so of two
-      // takers at the same instant the second puts back the first one's fresh file.
-      const aside = `${file}.${process.pid}`;
-      try { renameSync(file, aside); } catch { return null; }
-      const moved = readJson(aside, {});
-      if (moved.pid !== pid || moved.at !== at) {
-        try { renameSync(aside, file); } catch { /* the other taker's release removes nothing of ours */ }
-        return null;
-      }
-      rmSync(aside, { force: true });
-    }
-  }
-  return null;
+  const body = JSON.stringify({ pid: process.pid, at: new Date().toISOString(), id: randomUUID() });
+  const read = (path) => { try { return readFileSync(path, "utf8"); } catch { return null; } };
+  const held = () => read(file) === body;
+  const create = (path) => { try { writeFileSync(path, body, { encoding: "utf8", flag: "wx" }); return true; } catch { return false; } };
+  const lock = { held, release: () => { if (held()) drop(file); } };
+  if (create(file)) return lock;
+
+  const abandoned = (path, text) => {
+    if (text === null) return false;   // gone in the meantime: nothing to take over, the next try creates it
+    let holder = {};
+    try { holder = JSON.parse(text); } catch { /* being written, or cut short */ }
+    if (!holder.pid) { const at = mtime(path); return at > 0 && Date.now() - at > 10_000; }
+    return !isAlive(Number(holder.pid)) || Date.now() - Date.parse(holder.at || 0) >= staleMs;
+  };
+  const seen = read(file);
+  if (!abandoned(file, seen)) return null;
+  const right = (k) => `${file}.${createHash("sha256").update(seen).digest("hex").slice(0, 12)}-${k}`;
+  let k = 0;
+  while (!create(right(k))) if (!abandoned(right(k), read(right(k))) || ++k > 50) return null;
+  try {
+    if (read(file) !== seen) return null;
+    drop(file);
+    return create(file) ? lock : null;
+  } finally { for (; k >= 0; k--) drop(right(k)); }
 }
 
 /** One pass per repository at a time. */

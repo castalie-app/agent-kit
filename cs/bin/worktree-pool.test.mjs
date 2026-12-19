@@ -1,7 +1,8 @@
 // `cs worktrees take | give-back | pool` and the guard hook, replayed on throwaway repositories. No network.
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
@@ -10,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import { asksIsolation, worktreeAdds } from "./worktree-pool-command.mjs";
 import { callerOf, giveBack, PoolError, poolState, readRegister, resume, runPool, take } from "./worktree-pool.mjs";
 import { poolOf, readPool, slotNumber, slotPath } from "./worktree-settings.mjs";
-import { defaultRemoteBranch, gitDirOf, hiddenEdit, ignoredWork, poolSeenAt, sweepRepo } from "./worktree-sweep.mjs";
+import { defaultRemoteBranch, gitDirOf, hiddenEdit, ignoredWork, poolSeenAt, sweepRepo, takeFileLock } from "./worktree-sweep.mjs";
 
 const HOUR = 3_600_000;
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -127,6 +128,90 @@ test("takers at the same instant get different copies, and the one too many read
   assert.equal(git(f.main, "worktree", "list").split("\n").length, 4);
 });
 
+test("a copy taken between the choice and the reservation is never handed out twice, the next ones included", () => {
+  const f = fixture({ pool: { size: 3 } });
+  // Two others reserve copies 1 and 2 at that instant, their folders not there yet: this taker judged all three free.
+  const entry = (key) => ({ pid: process.pid, key, since: new Date().toISOString(), creating: true, preparing: process.ppid, busySince: new Date().toISOString() });
+  const file = join(f.main, ".git", "cs-worktree-pool.json");
+  let calls = 0;
+  const beforeReserving = () => { if (!calls++) writeFileSync(file, JSON.stringify({ slots: { 1: entry("aaaa"), 2: entry("bbbb") } })); };
+  const got = take(f.main, { ...f.options, beforeReserving });
+  assert.equal(got.n, 3);
+  assert.deepEqual([1, 2].map((n) => readRegister(f.main).slots[n].key), ["aaaa", "bbbb"], "theirs are left as they were");
+});
+
+test("the register's lock has one holder at a time, and an abandoned one is taken over once", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "cs-lock-"));
+  const file = join(dir, "lock");
+  writeFileSync(file, JSON.stringify({ pid: DEAD, at: new Date().toISOString() }));
+  writeFileSync(join(dir, "count"), "0");
+  const code = `import { takeFileLock } from ${JSON.stringify(new URL("./worktree-sweep.mjs", import.meta.url).href)};
+    import { readFileSync, writeFileSync } from "node:fs";
+    const [dir] = process.argv.slice(1); let mine = 0, stolen = 0; const end = Date.now() + 5000;
+    while (Date.now() < end) {
+      const lock = takeFileLock(dir + "/lock", 600000);
+      if (!lock) { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1 + Math.random() * 4); continue; }
+      const n = Number(readFileSync(dir + "/count", "utf8"));
+      const until = Date.now() + 1; while (Date.now() < until);
+      if (!lock.held()) stolen++;
+      writeFileSync(dir + "/count", String(n + 1)); mine++;
+      lock.release();
+    }
+    console.log(JSON.stringify([mine, stolen]));`;
+  const runs = await Promise.all(Array.from({ length: 6 }, () => new Promise((done) => {
+    const child = spawn(process.execPath, ["--input-type=module", "-e", code, dir]);
+    let out = "", err = "";
+    child.stdout.on("data", (d) => { out += d; });
+    child.stderr.on("data", (d) => { err += d; });
+    child.on("close", () => { try { done(JSON.parse(out)); } catch { done([0, 0, err]); } });
+  })));
+  const added = runs.reduce((n, [mine]) => n + mine, 0);
+  assert.ok(added > 20, JSON.stringify(runs));
+  assert.equal(runs.reduce((n, [, stolen]) => n + stolen, 0), 0, "taken from a live holder");
+  assert.equal(Number(readFileSync(join(dir, "count"), "utf8")), added, "two holders at once lose an addition");
+});
+
+test("a right to take over left by a killed process holds nobody up, and none is left behind", () => {
+  const dir = mkdtempSync(join(tmpdir(), "cs-lock-"));
+  const file = join(dir, "lock");
+  const left = JSON.stringify({ pid: DEAD, at: new Date().toISOString(), id: "x" });
+  writeFileSync(file, left);
+  const right = `${file}.${createHash("sha256").update(left).digest("hex").slice(0, 12)}`;
+  writeFileSync(`${right}-0`, JSON.stringify({ pid: DEAD, at: new Date().toISOString() }));
+  // Somebody alive is taking it over: wait for them.
+  writeFileSync(`${right}-1`, JSON.stringify({ pid: process.ppid, at: new Date().toISOString() }));
+  assert.equal(takeFileLock(file, 600_000), null);
+  writeFileSync(`${right}-1`, JSON.stringify({ pid: DEAD, at: new Date().toISOString() }));
+  const lock = takeFileLock(file, 600_000);
+  assert.ok(lock?.held());
+  assert.deepEqual(readdirSync(dir), ["lock"]);
+  lock.release();
+  assert.deepEqual(readdirSync(dir), []);
+});
+
+test("a copy given to another while it was being prepared stays theirs, and this taker gets the next one", () => {
+  const f = fixture({ pool: { size: 2 } });
+  const file = join(f.main, ".git", "cs-worktree-pool.json");
+  const theirs = { pid: process.pid, key: "cccc", since: new Date().toISOString() };
+  let calls = 0;
+  const got = take(f.main, { ...f.options, afterPreparing: () => { if (!calls++) writeFileSync(file, JSON.stringify({ slots: { 1: theirs } })); } });
+  assert.equal(got.n, 2);
+  assert.deepEqual(readRegister(f.main).slots[1], theirs);
+  // A command still at work after a night asleep keeps its copy.
+  const busySince = new Date(Date.now() - 10 * HOUR).toISOString();
+  writeFileSync(file, JSON.stringify({ slots: { 1: { ...theirs, creating: true, preparing: process.ppid, busySince } } }));
+  assert.equal(stateOf(f, 1).state, "taken");
+});
+
+test("a register that cannot be read for an instant is read again", () => {
+  const f = fixture();
+  const file = join(f.main, ".git", "cs-worktree-pool.json");
+  writeFileSync(file, "");
+  const child = spawn(process.execPath, ["-e", `require("fs").writeFileSync(${JSON.stringify(file)}, '{"slots":{"1":{"key":"dddd"}}}')`]);
+  assert.equal(readRegister(f.main).slots[1].key, "dddd");
+  child.kill();
+});
+
 test("a copy with a modified file, a new file, or a commit pushed nowhere is neither handed out nor reset", () => {
   const f = fixture({ pool: { size: 3 } });
   for (let n = 1; n <= 3; n++) take(f.main, f.options);
@@ -185,6 +270,11 @@ test("an ignored file the default branch now tracks is never overwritten", () =>
   git(f.main, "fetch", "-q");
   assert.throws(() => giveBack(f.main, held(f, 1), f.options), /stays as it is/);
   assert.equal(readFileSync(join(f.slot(1), "bin", "plan.md"), "utf8"), "MY WORK\n");
+  const holder = held(f, 1);
+  const days = take(f.main, { ...f.options, now: Date.now() + 72 * HOUR });
+  assert.equal(days.n, 2, "git refuses copy 1, forgotten for days");
+  assert.equal(held(f, 1), holder, "its holder is still there and keeps it");
+  giveBack(f.main, days.number, f.options);
   orphan(f, 1);
   assert.equal(take(f.main, f.options).n, 2, "git refuses copy 1, the next one is given");
   assert.equal(readFileSync(join(f.slot(1), "bin", "plan.md"), "utf8"), "MY WORK\n");
@@ -527,6 +617,30 @@ test("a worktree add is read in the command, never in a text that mentions one",
   ]) assert.deepEqual(paths(quiet), [], quiet);
   assert.deepEqual(paths("cat <<EOF > a\ntext\nEOF\ngit worktree add ../after"), ["after"]);
   assert.deepEqual(paths("cat > n.md <<\\EOF\ngit worktree add ../x\nEOF"), []);
+  for (const kept of ["$null = git worktree add ../x", "$out=git worktree add ../x", "$script:log += git worktree add ../x", "[void](git worktree add ../x)", "$a = $b = git worktree add ../x", "[string]$o = git worktree add ../x", "${o} = git worktree add ../x", "$h.o = git worktree add ../x"]) {
+    assert.deepEqual(paths(kept, { powershell: true }), ["x"], kept);
+  }
+  // A folder whose value is not certain is not judged.
+  for (const unsure of ["$d = '/a/'; $d += 'src'", "$d='/a'; git -C $d status; $d=New-Folder '/b' other", "$d='/a'; foreach($d in '/b','/c'){ git status }", "$D = '/a'; $d = Get-Item /b"]) {
+    assert.deepEqual(paths(`${unsure}; git -C $d worktree add ../x`, { powershell: true }), [], unsure);
+  }
+  // A name merely mentioned afterwards, in a message, a comment or another loop, stays certain.
+  for (const sure of ['W=../x; git worktree add "$W" && echo "ready for $W"', 'W=../x # a copy for W\ngit worktree add $W', 'W=../x; git worktree add $W; for f in "$W"/*; do echo $f; done', "declare W=../x; git worktree add $W"]) assert.deepEqual(paths(sure), ["x"], sure);
+  for (const sure of ["$w = '../x'; git worktree add $w; foreach ($f in '.env') { Copy-Item $f $w }", "$path = '../x'; $env:PATH += ';D:/t'; git worktree add $path", "$w = '../x'; $w ??= 'y'; git worktree add $w"]) assert.deepEqual(paths(sure, { powershell: true }), ["x"], sure);
+  // A path written from other certain ones is certain too.
+  assert.match(worktreeAdds("$d='/a'; $d=Join-Path '/base' other; git -C $d worktree add ../x", cwd, { powershell: true })[0].dir.replace(/\\/g, "/"), /\/base\/other$/);
+  assert.deepEqual(paths('R=/b; W="$R/x"; git worktree add "$W"'), ["x"]);
+  for (const built of ['$r = "/b"; $w = "$r/x"; $o = git worktree add $w', "$w = Join-Path '/b' 'x'; $null = git worktree add $w", "$w = 'x'; $w = Join-Path $PWD $w; git worktree add $w"]) assert.deepEqual(paths(built, { powershell: true }), ["x"], built);
+  assert.deepEqual(paths("for ($i=1; $i -le 5; $i++) { git worktree add ../app-wt$i }", { powershell: true }), [null], "a counter has no one value");
+  for (const unsure of ["cd (Get-Item /b); git -C $pwd worktree add ../x", "$d='/a'; $d,$e = '/b','c'; git -C $d worktree add ../x"]) assert.deepEqual(paths(unsure, { powershell: true }), [], unsure);
+  assert.deepEqual(paths("R=/a; R+=/../b; git -C $R worktree add ../x"), []);
+  assert.deepEqual(paths("$d = '/a'; $d, $e = '/b','c'; git -C $d worktree add ../x", { powershell: true }), []);
+  assert.deepEqual(paths('R=/a; for R in /b /c; do git -C "$R" worktree add ../x; done'), []);
+  assert.deepEqual(paths("$Repo = '/a'; git -C $repo worktree add ../x", { powershell: true }), ["x"]);
+  const start = Date.now();
+  worktreeAdds("$a=$a=".repeat(4000) + " x".repeat(19_000), cwd, { powershell: true });
+  assert.ok(Date.now() - start < 2000, "a long chain does not outlast the hook");
+  assert.deepEqual(paths("$s = 'git worktree add ../x'\n$t = ''\n$u = @()", { powershell: true }), []);
   assert.deepEqual(paths("<# \ngit worktree add ../x\n#> git status", { powershell: true }), []);
   // Where only the shell knows the folder the command runs in, nothing is judged.
   assert.deepEqual(paths('cd "$(mktemp -d)" && git init && git worktree add ../x'), []);
