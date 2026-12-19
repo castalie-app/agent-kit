@@ -1,4 +1,4 @@
-// cs worktrees — the working copies a session's agents leave behind are given back by themselves.
+// cs worktrees sweep — the working copies a session's agents leave behind are given back by themselves.
 //
 // WHY THIS EXISTS. Claude Code removes an agent's worktree on its own only when the agent changed
 // nothing. An agent that writes code always leaves its copy behind, locked for as long as it stays
@@ -19,17 +19,28 @@
 //      what `.castalie/worktrees.json` declares under `regenerable`, else the usual build folders —
 //      and only ever folders git itself reports as ignored and untracked;
 //   4. measures the disk that holds the repository and, under 10 % free, says what is recoverable;
+//      It counts the copies that sit outside `.claude/worktrees/` too, and says once when there are many;
 //   5. reads what the default branch commits in `.claude/settings.json` (worktree-settings.mjs): kit
 //      updates switched on for the repository, and `worktree.sparsePaths` in step with the folders
 //      `.castalie/worktrees.json` leaves out of agent copies. It never edits that file; it says so.
 // It prints ONE line: what it freed. The line also goes to ~/.claude/cs/worktree-sweep/log.txt. A
 // settings finding adds its own line, which the hook shows once.
 //
+// THE COPIES IT DID NOT SEE. Until 1.128 step 2 looked under `.claude/worktrees/` alone and the line
+// named nothing else. On 19 December 2026 one repository held 420 copies, 217 GB, all made by
+// `git worktree add` beside the checkout or in working folders: every pass said « 0 agent copies
+// removed », and the disk fell to 2 GB. So in a repository that declares a pool
+// (`.castalie/worktrees.json`, worktree-pool.mjs) a copy outside it is judged like an agent's, once it
+// was made AFTER this machine first saw the declaration, and it stays if it holds an ignored file that
+// no build makes. An older copy is counted and named, never removed. Without a declaration nothing more
+// is removed: the copies are counted. A copy somebody keeps on purpose, a bench's frozen code for
+// instance, is locked with `git worktree lock`: no pass removes it.
+//
 // WHAT IT NEVER TOUCHES. A copy with a modified or untracked file, with an operation in progress
 // (merge, rebase, cherry-pick), with a commit that exists nowhere else; a copy whose agent wrote to
 // its transcript within the window, or locked by hand (a lock that names no pid); the copy the caller stands in; the main
-// checkout; any worktree outside `.claude/worktrees/` for removal (a pool of slots has its own
-// launcher); a copy that holds another worktree; a commit only a branch deleted on the server still
+// checkout; for removal, a copy of the pool, and any worktree outside `.claude/worktrees/` when no pool
+// is declared (step 3 still empties their build outputs); a copy that holds another worktree; a commit only a branch deleted on the server still
 // names (one `ls-remote` per pass says which branches the server has). It removes without `--force`,
 // right after the verdict, so git itself refuses a copy that changed in between. Files git ignores go
 // with the copy they sit in: the repository declared them not worth keeping. When git cannot answer
@@ -42,6 +53,7 @@
 //
 //   cs worktrees sweep     [--repo <dir>] [--all] [--dry-run] [--idle-hours <h>] [--build-idle-days <d>] [--protect <dir>]... [--json]
 //   cs worktrees status    [--repo <dir>]            # the same pass, --dry-run
+//   cs worktrees take|give-back|pool                 # the project's fixed number of copies (worktree-pool.mjs)
 //   cs worktrees sparse    [--repo <dir>] [--write]  # worktree.sparsePaths from agentCheckoutExclude
 //   cs worktrees install   [--at HH:MM]              # the daily pass, every repository the hook has seen
 //   cs worktrees uninstall
@@ -56,7 +68,7 @@ import * as nodeFs from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, parse, relative, resolve, sep } from "node:path";
 import { quote, stableCliPath } from "./agent-tasks.mjs";
-import { runSparse, settingsFindings, topLevelOf } from "./worktree-settings.mjs";
+import { MANY_COPIES, poolOf, runSparse, settingsFindings, shown, slotNumber, slotPath, topLevelOf } from "./worktree-settings.mjs";
 
 export const STATE_DIR = join(homedir(), ".claude", "cs", "worktree-sweep");
 export const TASK_NAME = "Castalie - sweep agent worktrees";
@@ -70,6 +82,9 @@ export const DEFAULTS = { idleHours: 24, buildIdleDays: 3 };
 /** Build outputs a repository that declares nothing gets emptied — never a dependency cache. */
 export const DEFAULT_REGENERABLE = ["bin", "obj", "dist", "build", "target", ".next", ".turbo", "TestResults", "__pycache__", ".pytest_cache"];
 
+/** Ignored folders a copy outside the pool may hold and still be removed: what one install rebuilds. */
+const DEPENDENCIES = ["node_modules", ".venv", "venv"];
+
 const HOUR = 3_600_000;
 const caseless = process.platform === "win32" || process.platform === "darwin";
 
@@ -77,7 +92,7 @@ const caseless = process.platform === "win32" || process.platform === "darwin";
 
 // No optional lock a live session would trip on, no prompt nobody can answer, and no fsmonitor a
 // repository's own config would start: a pass runs unattended, in repositories nobody has open.
-const GIT_ENV = { ...process.env, GIT_OPTIONAL_LOCKS: "0", GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never" };
+const GIT_ENV = { ...process.env, GIT_OPTIONAL_LOCKS: "0", GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never", LC_ALL: "C" };
 
 /** `{ ok, out, err }`, never a throw: a question git cannot answer keeps the copy. */
 export function git(cwd, args, timeout = 60_000, input) {
@@ -244,6 +259,61 @@ export function activityNow(entry, agents, sessions) {
   return Math.max(0, ...files.map(mtime), ...dirs.map(newestTranscript));
 }
 
+/**
+ * The sessions Claude Code has open on this machine — `sessions/<pid>.json` in each configuration
+ * folder, written at the start and removed at the end — kept when their process is alive.
+ */
+export function liveSessions(configDirs, alive = isAlive) {
+  const sessions = [];
+  for (const dir of configDirs) {
+    let files;
+    try { files = readdirSync(join(dir, "sessions")); } catch { continue; }
+    for (const file of files.filter((f) => /^\d+\.json$/.test(f))) {
+      const s = readJson(join(dir, "sessions", file), null);
+      if (s && Number.isInteger(s.pid) && typeof s.cwd === "string" && alive(s.pid)) sessions.push(s);
+    }
+  }
+  return sessions;
+}
+
+/** The open session whose working directory is `path` or a folder under it, or null. */
+export function sessionOpenIn(path, sessions) {
+  return sessions.find((s) => samePath(real(s.cwd), real(path)) || inside(real(s.cwd), real(path))) || null;
+}
+
+/** When git made a linked worktree: `commondir` is written then and never again. 0 when unknown. */
+export function createdAt(worktreePath) {
+  const gitDir = gitDirOf(worktreePath);
+  return gitDir ? mtime(join(gitDir, "commondir")) : 0;
+}
+
+/**
+ * The pool the repository declares on its default branch (worktree-settings.mjs `readPool`). A
+ * repository whose server names no default branch known here declares nothing: the branch the main
+ * checkout happens to be on is nobody's answer but its own.
+ */
+export function declaredPool(main, defaultBranch = defaultRemoteBranch(main)) {
+  if (defaultBranch) return poolOf(main, `refs/remotes/${defaultBranch}`);
+  const remotes = git(main, ["remote"], 30_000);
+  return remotes.ok && !remotes.out ? poolOf(main, null) : null;
+}
+
+/**
+ * Since when this machine has seen the repository declare THIS pool; noted now unless `note` is false.
+ * The copies made before are somebody's, whatever the declaration says: no pass removes one. A new
+ * name, size or place starts again, since it puts copies that were the pool's outside it; the note goes
+ * when the declaration does.
+ */
+export function poolSeenAt(main, pool, { note = true, now = Date.now() } = {}) {
+  const file = join(main, ".git", "cs-worktree-pool.since");
+  if (!pool) { if (note) rmSync(file, { force: true }); return null; }
+  const declared = `${pool.size} ${slotPath(main, pool, "{n}")}`;   // where they stand: a main checkout renamed moves them all
+  const seen = readJson(file, null);
+  if (seen?.declared === declared && Date.parse(seen.since)) return Date.parse(seen.since);
+  if (note) writeJson(file, { since: new Date(now).toISOString(), declared });
+  return now;
+}
+
 /** The administrative folder git keeps for a linked worktree (`.git/worktrees/<name>`). */
 export function gitDirOf(worktreePath) {
   try {
@@ -254,7 +324,7 @@ export function gitDirOf(worktreePath) {
   } catch { return null; }
 }
 
-function mtime(path) {
+export function mtime(path) {
   try { return statSync(path).mtimeMs; } catch { return 0; }
 }
 
@@ -269,9 +339,15 @@ export function lastActivity(worktreePath, gitDir = gitDirOf(worktreePath)) {
 export function defaultRemoteBranch(repo) {
   const remotes = git(repo, ["remote"], 5000).out.split(/\r?\n/).filter(Boolean);
   const remote = remotes.includes("origin") ? "origin" : remotes[0];
-  if (!remote) return null;
-  const declared = git(repo, ["symbolic-ref", "--short", `refs/remotes/${remote}/HEAD`], 5000);
-  if (declared.ok && declared.out) return declared.out;
+  // The server names its default branch: one that starts with a dash would be read as an option by git.
+  if (!remote || remote.startsWith("-")) return null;
+  // Never `--short`: a tag named `origin/main` would change what it answers.
+  const prefix = `refs/remotes/${remote}/`;
+  const declared = git(repo, ["symbolic-ref", `${prefix}HEAD`], 5000);
+  if (declared.ok && declared.out.startsWith(prefix)) {
+    const name = declared.out.slice(prefix.length);
+    return name.startsWith("-") ? null : `${remote}/${name}`;
+  }
   for (const name of ["main", "master"]) {
     if (git(repo, ["rev-parse", "--verify", "--quiet", `refs/remotes/${remote}/${name}`], 5000).ok) return `${remote}/${name}`;
   }
@@ -296,6 +372,11 @@ export function liveRemoteRefs(repo, defaultBranch) {
   return known.out.split(/\r?\n/).filter((line) => / commit$/.test(line)).map((line) => line.split(" ")[0]);
 }
 
+/** The operation git has in progress in a copy (a merge, a rebase…), or null. */
+export function operationIn(gitDir) {
+  return ["MERGE_HEAD", "rebase-merge", "rebase-apply", "CHERRY_PICK_HEAD", "REVERT_HEAD", "BISECT_LOG"].find((m) => existsSync(join(gitDir, m))) || null;
+}
+
 /** Whether HEAD carries a commit none of `commits` holds. Unknown → true. */
 export function hasCommitsBeyond(cwd, commits) {
   const r = git(cwd, ["rev-list", "-n", "1", "--stdin", "HEAD"], 120_000, commits.map((sha) => `^${sha}\n`).join(""));
@@ -315,18 +396,18 @@ export function containedIn(cwd, target) {
   return tree.ok && merged.out.split(/\r?\n/)[0] === tree.out;
 }
 
-function samePath(a, b) {
+export function samePath(a, b) {
   const norm = (p) => { const r = resolve(p).replace(/[\\/]+$/, ""); return caseless ? r.toLowerCase() : r; };
   return norm(a) === norm(b);
 }
 
-function inside(child, parent) {
+export function inside(child, parent) {
   const rel = relative(parent, child);
   return !!rel && !rel.startsWith("..") && !isAbsolute(rel);
 }
 
 /** A path with junctions and symlinks resolved, so `C:\x` through a junction to `D:\x` compares equal. */
-function real(path) {
+export function real(path) {
   try { return realpathSync.native(path); } catch { return resolve(path); }
 }
 
@@ -362,9 +443,7 @@ export function classify(entry, {
 
   const gitDir = gitDirOf(entry.path);
   if (!gitDir) return verdict(true, "not a linked worktree");
-  for (const marker of ["MERGE_HEAD", "rebase-merge", "rebase-apply", "CHERRY_PICK_HEAD", "REVERT_HEAD", "BISECT_LOG"]) {
-    if (existsSync(join(gitDir, marker))) return verdict(true, "an operation is in progress", { unlock });
-  }
+  if (operationIn(gitDir)) return verdict(true, "an operation is in progress", { unlock });
 
   // Before any git question, which costs seconds on a large checkout: a copy touched within the
   // window stays whatever it holds.
@@ -389,7 +468,7 @@ export function classify(entry, {
   if (status.out) return held("uncommitted changes");
 
   const kind = merged ? "merged" : "pushed";
-  return verdict(false, kind, { unlock, kind, idleHours: idle });
+  return verdict(false, kind, { unlock, kind, idleHours: idle, heldKey });
 }
 
 // ── Regenerable build outputs ───────────────────────────────────────────────
@@ -452,6 +531,35 @@ export function regenerableFolders(worktreePath, patterns) {
   return picked.map((rel) => join(worktreePath, ...rel.split("/")));
 }
 
+/**
+ * The first file of a copy with a change git was told not to show (`skip-worktree`, `assume-unchanged`),
+ * or null. The files a sparse checkout leaves out carry the same mark and are not on the disk.
+ */
+export function hiddenEdit(worktreePath) {
+  const listed = git(worktreePath, ["ls-files", "-v", "-z"], 120_000);
+  if (!listed.ok) return ".";
+  for (const line of listed.out.split("\0")) {
+    if (!/^[Sa-z] /.test(line)) continue;
+    const file = line.slice(2);
+    if (!existsSync(join(worktreePath, file))) continue;
+    const now = git(worktreePath, ["hash-object", "--", file]), kept = git(worktreePath, ["rev-parse", `:${file}`]);
+    if (!now.ok || !kept.ok || now.out !== kept.out) return file;
+  }
+  return null;
+}
+
+/**
+ * The first thing a copy holds that git ignores and no build or install makes, or null. Only a whole
+ * ignored folder counts as built: a file git lists by itself stands beside tracked ones, a `.env` in a
+ * tracked `bin/` for instance. Unknown → the copy's folder.
+ */
+export function ignoredWork(worktreePath, patterns) {
+  const listed = git(worktreePath, ["ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z"], 300_000);
+  if (!listed.ok) return ".";
+  const regexps = [...patterns, ...DEPENDENCIES].filter(acceptablePattern).map(patternToRegExp);
+  return listed.out.split("\0").filter(Boolean).find((entry) => !entry.endsWith("/") || !regexps.some((re) => re.test(entry.slice(0, -1)))) ?? null;
+}
+
 // ── Sizes and the disk ──────────────────────────────────────────────────────
 
 /** Bytes under a folder, walking until `deadline`; `{ bytes, complete }`. Links are not followed. */
@@ -493,10 +601,11 @@ export function formatBytes(bytes) {
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /** The one line a pass prints. */
-export function summaryLine({ repo, dryRun, removed, unlocked, buildFolders, freed, disk, failures = 0 }) {
+export function summaryLine({ repo, dryRun, removed, extras = 0, unlocked, buildFolders, freed, disk, failures = 0 }) {
   const name = basename(repo);
   const did = [
     `${plural(removed, "agent copy", "agent copies")} ${dryRun ? "to remove" : "removed"}`,
+    ...(extras ? [`${plural(extras, "copy", "copies")} outside the pool ${dryRun ? "to remove" : "removed"}`] : []),
     `${plural(unlocked, "orphan lock")} ${dryRun ? "to lift" : "lifted"}`,
     `${plural(buildFolders, "build folder")} ${dryRun ? "to empty" : "emptied"}`,
   ].join(", ");
@@ -507,12 +616,13 @@ export function summaryLine({ repo, dryRun, removed, unlocked, buildFolders, fre
 }
 
 /** The alert when the disk is under 10 % free: the figure, and what is still recoverable and by whom. */
-export function alertLine({ disk, waiting, held }) {
+export function alertLine({ disk, waiting, held, outside = 0, declared = false }) {
   const pct = Math.round((disk.free / disk.total) * 100);
   const size = (group) => (group.bytes ? ` (${group.complete ? "" : "at least "}${formatBytes(group.bytes)})` : "");
   const parts = [];
   if (waiting.count) parts.push(`${plural(waiting.count, "agent copy", "agent copies")} the sweep removes once idle 24 h${size(waiting)}`);
   if (held.count) parts.push(`${plural(held.count, "copy", "copies")} held by work pushed nowhere${size(held)} — push or drop it, then sweep`);
+  if (outside) parts.push(`${plural(outside, "other working copy", "other working copies")} of this repository, ${declared ? "outside its pool: `cs worktrees pool` names them" : "outside .claude/worktrees/, which no pass removes: `git worktree list` names them"}`);
   const recoverable = parts.length ? parts.join("; ") : "nothing more the sweep may take — the space is outside agent copies";
   return `Disk ${disk.label} is ${pct} % free (${formatBytes(disk.free)} of ${formatBytes(disk.total)}). Recoverable: ${recoverable}. `
     + "`cs worktrees status` lists each copy.";
@@ -524,11 +634,11 @@ export function repoKey(repo) {
   return createHash("sha1").update(caseless ? real(repo).toLowerCase() : real(repo)).digest("hex").slice(0, 12);
 }
 
-function readJson(path, fallback) {
+export function readJson(path, fallback) {
   try { return JSON.parse(readFileSync(path, "utf8")); } catch { return fallback; }
 }
 
-function writeJson(path, value) {
+export function writeJson(path, value) {
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, JSON.stringify(value, null, 2), "utf8");
 }
@@ -596,36 +706,41 @@ function emptyTrash(trash) {
 }
 
 /**
- * One pass per repository at a time: a pid file created exclusively, taken over only when its
- * holder is dead, and removed only by the pass that holds it.
+ * A lock file created exclusively, taken over only when its holder is dead — or older than `staleMs`,
+ * for a pid reused by another process. Returns `{ held(), release() }`, or null while another holds it.
  */
-function takePassLock(repo, stateDir) {
-  const file = join(stateDir, `pass-${repoKey(repo)}.pid`);
-  mkdirSync(stateDir, { recursive: true });
+export function takeFileLock(file, staleMs) {
+  mkdirSync(dirname(file), { recursive: true });
   const body = JSON.stringify({ pid: process.pid, at: new Date().toISOString() });
+  const held = () => { try { return readFileSync(file, "utf8") === body; } catch { return false; } };
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       writeFileSync(file, body, { encoding: "utf8", flag: "wx" });
-      return () => { if (Number(readJson(file, {}).pid) === process.pid) rmSync(file, { force: true }); };
+      return { held, release: () => { if (held()) rmSync(file, { force: true }); } };
     } catch (error) {
       if (error.code !== "EEXIST") return null;
-      // Stale when its pass is dead — or older than any pass runs: a killed pass's pid reused by
-      // another process must not hold every later pass off for ever.
       const { pid, at } = readJson(file, {});
-      if (pid && isAlive(Number(pid)) && Date.now() - Date.parse(at || 0) < 3 * HOUR) return null;
-      // A dead pass's file, taken over once: renamed aside and compared with what was read, so of two
-      // passes taking it over at the same instant the second puts back the first one's fresh file.
+      // Empty for the instant between its creation and its content: held by whoever is writing it.
+      if (!pid && Date.now() - mtime(file) < 10_000) return null;
+      if (pid && isAlive(Number(pid)) && Date.now() - Date.parse(at || 0) < staleMs) return null;
+      // A dead holder's file, taken over once: renamed aside and compared with what was read, so of two
+      // takers at the same instant the second puts back the first one's fresh file.
       const aside = `${file}.${process.pid}`;
       try { renameSync(file, aside); } catch { return null; }
       const moved = readJson(aside, {});
       if (moved.pid !== pid || moved.at !== at) {
-        try { renameSync(aside, file); } catch { /* the other pass's release removes nothing of ours */ }
+        try { renameSync(aside, file); } catch { /* the other taker's release removes nothing of ours */ }
         return null;
       }
       rmSync(aside, { force: true });
     }
   }
   return null;
+}
+
+/** One pass per repository at a time. */
+function takePassLock(repo, stateDir) {
+  return takeFileLock(join(stateDir, `pass-${repoKey(repo)}.pid`), 3 * HOUR)?.release ?? null;
 }
 
 // ── The pass ────────────────────────────────────────────────────────────────
@@ -689,9 +804,19 @@ export function sweepRepo(repo, {
     const heldFile = join(stateDir, `held-${key}.json`);
     const heldCache = new Map(Object.entries(readJson(heldFile, {})));
     const heldSalt = createHash("sha1").update([git(main, ["rev-parse", defaultBranch || "HEAD"]).out, ...(liveRefs || ["offline"])].join("\n")).digest("hex");
-    const context = { defaultBranch, liveRefs, now, idleHours, protect, alive, agents, sessions, others, heldCache, heldSalt };
+    const context = { defaultBranch: defaultBranch && `refs/remotes/${defaultBranch}`, liveRefs, now, idleHours, protect, alive, agents, sessions, others, heldCache, heldSalt };
 
-    let removed = 0, unlocked = 0, failures = 0, estimate = 0;
+    // The copies outside `.claude/worktrees/`: the pool's own, and the others, which are counted
+    // always and judged only when the repository declares a pool.
+    const declaration = declaredPool(main, defaultBranch);
+    const pool = declaration?.size ? declaration : null;
+    const mainPatterns = regenerablePatterns(main);
+    const poolSince = poolSeenAt(main, pool, { note: !dryRun, now });
+    const isAgentCopy = (w) => inside(w.path, agentRoot) || inside(real(w.path), real(agentRoot));
+    const outside = linked.filter((w) => !w.bare && !isAgentCopy(w) && existsSync(w.path) && !(pool && slotNumber(main, pool, w.path)));
+    const open = pool ? liveSessions(configDirs, alive) : [];
+
+    let removed = 0, extras = 0, unlocked = 0, failures = 0, estimate = 0;
     const trash = join(main, ".git", TRASH);
     if (!dryRun) emptyTrash(trash);
     const deadline = Date.now() + sizeBudgetMs;
@@ -699,8 +824,26 @@ export function sweepRepo(repo, {
     // Each copy is judged and removed in one step, so nothing can change between the two but what
     // git itself re-checks at removal.
     for (const w of linked) {
-      if (w.bare || !(inside(w.path, agentRoot) || inside(real(w.path), real(agentRoot)))) continue;
-      const v = { ...classify(w, context), lockReason: w.lockReason };
+      const extra = pool && outside.includes(w);
+      if (w.bare || !(isAgentCopy(w) || extra)) continue;
+      let v;
+      if (extra && !(poolSince && createdAt(w.path) > poolSince)) v = { path: w.path, keep: true, reason: "made before the pool was declared" };
+      else if (extra && sessionOpenIn(w.path, open)) v = { path: w.path, keep: true, reason: "a session is open in it" };
+      else v = { ...classify(w, context), lockReason: w.lockReason };
+      if (extra && !v.keep) {
+        const own = regenerablePatterns(w.path);
+        const kept = ignoredWork(w.path, (own.declared ? own : mainPatterns).patterns);
+        if (kept) {
+          Object.assign(v, { keep: true, held: true, reason: `holds an ignored file no build makes (${shown(kept)})` });
+          heldCache.set(w.path, { key: v.heldKey, reason: v.reason });   // not read again every hour while nothing moves
+        }
+      }
+      const edit = v.keep ? null : hiddenEdit(w.path);
+      if (edit) {
+        Object.assign(v, { keep: true, held: true, reason: `holds a change hidden from git (${shown(edit)})` });
+        heldCache.set(w.path, { key: v.heldKey, reason: v.reason });
+      }
+      if (extra) v.extra = true;
       verdicts.push(v);
       // A dead session's lock is lifted even on a copy that stays; a live session's only to remove.
       if (v.keep) {
@@ -708,19 +851,19 @@ export function sweepRepo(repo, {
         continue;
       }
       if (v.unlock) unlocked += 1;
-      if (dryRun) { removed += 1; estimate += folderSize(v.path, deadline).bytes; continue; }
+      if (dryRun) { if (extra) extras += 1; else removed += 1; estimate += folderSize(v.path, deadline).bytes; continue; }
       // The index is as old as the pass: an agent resumed since, or a session that came back, keeps it.
       if ((now - activityNow(w, agents, sessions)) / HOUR < Math.max(1, idleHours)) {
         Object.assign(v, { keep: true, reason: "touched recently", waiting: true });
         if (v.unlock) unlocked -= 1;
         continue;
       }
-      if (measured(() => removeCopy(main, v, trash))) { removed += 1; v.removed = true; } else { failures += 1; v.failed = true; if (v.unlock) unlocked -= 1; }
+      if (measured(() => removeCopy(main, v, trash))) { if (extra) extras += 1; else removed += 1; v.removed = true; } else { failures += 1; v.failed = true; if (v.unlock) unlocked -= 1; }
     }
 
     // Build outputs: every linked worktree still standing, idle long enough, never the caller's.
     const removedPaths = new Set(verdicts.filter((v) => v.removed || (dryRun && !v.keep)).map((v) => v.path));
-    const { patterns, declared } = regenerablePatterns(main);
+    const { patterns, declared } = mainPatterns;
     const buildFolders = [];
     const scannedFile = join(stateDir, `builds-${key}.json`);
     const scanned = readJson(scannedFile, {});
@@ -752,7 +895,7 @@ export function sweepRepo(repo, {
     const after = diskOf(main);
     const freed = dryRun ? estimate : reclaimed;
     const result = {
-      repo: main, at: new Date(now).toISOString(), dryRun, removed, unlocked, failures, freed,
+      repo: main, at: new Date(now).toISOString(), dryRun, removed, extras, unlocked, failures, freed,
       buildFolders: buildFolders.length, regenerable: { patterns: declared ? patterns : DEFAULT_REGENERABLE, declared },
       disk: after, copies: verdicts,
     };
@@ -760,6 +903,13 @@ export function sweepRepo(repo, {
     // What the default branch commits, read from the working copy the caller stands in when there is
     // one: every copy of the repository shares that branch, so the finding is the same from each.
     try { result.settings = settingsFindings(settingsRoot || main, defaultBranch || "HEAD", basename(main)); } catch { result.settings = []; }
+    const standing = outside.filter((w) => !removedPaths.has(w.path)).length;
+    result.outside = standing;
+    if (pool && standing) {
+      result.settings.push({ key: `pool:outside@${pool.size}`, line: `cs worktrees · ${basename(main)}: ${plural(standing, "working copy stands", "working copies stand")} outside the pool of ${pool.size}. \`cs worktrees pool\` names them; a pass removes only those made after the pool was declared.` });
+    } else if (!declaration && standing > MANY_COPIES) {
+      result.settings.push({ key: "pool:none", line: `cs worktrees · ${basename(main)}: ${standing} working copies stand outside .claude/worktrees/, and no pass removes those. Declaring { "pool": { "size": 8 } } in .castalie/worktrees.json fixes their number: sessions and agents then take a free copy and give it back (\`cs worktrees help\`).` });
+    }
 
     if (after && after.free / after.total < LOW_DISK_RATIO) {
       const sizeDeadline = Date.now() + sizeBudgetMs;
@@ -769,15 +919,15 @@ export function sweepRepo(repo, {
         for (const v of copies) { const s = folderSize(v.path, sizeDeadline); bytes += s.bytes; complete &&= s.complete; }
         return { count: copies.length, bytes, complete };
       };
-      result.alert = alertLine({ disk: after, waiting: group((v) => v.waiting), held: group((v) => v.held) });
+      result.alert = alertLine({ disk: after, waiting: group((v) => v.waiting), held: group((v) => v.held), outside: pool || standing > MANY_COPIES ? standing : 0, declared: !!pool });
     }
 
     if (!dryRun) {
-      const standing = new Set(linked.map((w) => w.path));
-      writeJson(heldFile, Object.fromEntries([...heldCache].filter(([path]) => standing.has(path))));
-      writeJson(scannedFile, Object.fromEntries(Object.entries(scanned).filter(([path]) => standing.has(path))));
+      const stillThere = new Set(linked.map((w) => w.path));
+      writeJson(heldFile, Object.fromEntries([...heldCache].filter(([path]) => stillThere.has(path))));
+      writeJson(scannedFile, Object.fromEntries(Object.entries(scanned).filter(([path]) => stillThere.has(path))));
       writeJson(join(stateDir, `last-${key}.json`), {
-        at: result.at, repo: main, line: result.line, alert: result.alert || null, settings: result.settings, freed, removed, shown: false,
+        at: result.at, repo: main, line: result.line, alert: result.alert || null, settings: result.settings, freed, removed: removed + extras, shown: false,
       });
       try { mkdirSync(stateDir, { recursive: true }); appendFileSync(join(stateDir, "log.txt"), `${result.at} ${result.line}\n`); } catch { /* the line was printed */ }
     }
@@ -939,10 +1089,25 @@ const HELP = `cs worktrees — the working copies agents leave behind, given bac
 
   cs worktrees sweep     [--repo <dir>] [--all] [--dry-run] [--idle-hours 24] [--build-idle-days 3] [--protect <dir>]... [--json]
   cs worktrees status    [--repo <dir>]     the same pass, deciding nothing
+  cs worktrees take      [--for "<what>"] [--repo <dir>] [--json]
+                                            a free copy of the project's pool, put on the default
+                                            branch; prints its path. Exit 3 when all are taken,
+                                            with who holds what
+                                            --wait <minutes>: for one to come free. --resume <n>:
+                                            that copy as it was left, work included
+  cs worktrees give-back [<number or path>] returns it (default: the copy you stand in); refused while
+                                            it holds a change not committed or a commit not pushed
+  cs worktrees pool      [--json]           every copy of the pool, and the ones outside it
   cs worktrees sparse    [--repo <dir>] [--write]
                                             worktree.sparsePaths computed from agentCheckoutExclude
   cs worktrees install   [--at HH:MM]       the daily pass (the hook schedules it once by itself)
   cs worktrees uninstall                    removes the daily pass and keeps it removed
+
+The pool is declared once, in .castalie/worktrees.json on the default branch, so it is the same for
+everyone: { "pool": { "size": 8 } }. Its copies stand beside the main checkout as <repo>-wt1, -wt2…;
+"name": "wt-{n}" names them otherwise. There, \`git worktree add\` and an agent's own isolation are
+refused, and a pass also removes a copy outside the pool made after the declaration, on the terms
+below; \`git worktree lock\` keeps one. "pool": false says the project has a mechanism of its own.
 
 Removes a copy under .claude/worktrees/ only when nothing in it exists nowhere else: no modified or
 untracked file, no commit that is on no remote and not already in the default branch, no live agent
@@ -965,6 +1130,11 @@ export async function runCli(argv) {
   if (command === "install") return console.log(installDaily({ at: args.at }));
   if (command === "uninstall") return console.log(uninstallDaily());
   if (command === "sparse") { process.exitCode = runSparse({ repo: args.repo, write: args.write === true }); return; }
+  if (command === "take" || command === "give-back" || command === "pool") {
+    const { runPool } = await import("./worktree-pool.mjs");
+    process.exitCode = runPool(command, rest);
+    return;
+  }
   if (command !== "sweep" && command !== "status") return console.log(HELP);
 
   const dryRun = command === "status" || args.dryRun === true;

@@ -297,6 +297,38 @@ than on yesterday's spec, and `/clear` empties everything. Closing a session dro
 relaunch on the same conversation cannot lose to the process it replaces — the old one used to empty
 the file while dying, thirty seconds after the new one had written to it.
 
+## A fixed number of working copies
+
+**A project says once how many working copies it keeps, and everyone reuses them.** In
+`.castalie/worktrees.json`, on the default branch:
+
+```json
+{ "pool": { "size": 8 } }
+```
+
+The number is read there and nowhere else, so it is the same for every user and no branch raises it
+for itself. The copies stand beside the main checkout, `<repo>-wt1` to `<repo>-wt8`; `"name": "wt-{n}"`
+names them otherwise. Setup writes this file, with 8, in a repository that declares nothing and has no
+working copy beside its checkout yet (`--no-worktree-pool` skips it); it takes effect once committed. A
+repository without it works as it did, and `"pool": false` says the project has a mechanism of its own.
+
+- `cs worktrees take --for "invoices"` hands out a free copy, put on the default branch as the server
+  has it, and prints its path. A session and a sub-agent take one the same way, and two takers at the
+  same instant never get the same.
+  `--wait 30` waits for one when all are taken; `--resume 3` takes copy 3 as it was left, work included.
+- `cs worktrees give-back 3` returns it once its work is pushed. The copy of a session that ended
+  comes back by itself, and so does one that holds nothing and where nobody moved for a day.
+- `cs worktrees pool` shows each copy, who holds it and for what, and the copies outside the pool.
+
+A copy with a file not committed, or a commit on no remote, is neither handed out nor reset, and one
+made or moved by hand is left alone for two hours. When every copy is taken, `take` creates nothing: it
+prints who holds what. Nor does it create one with less than 5 GB left on the disk. And a hook refuses the copy that
+goes around the pool: `git worktree add` towards another folder, an agent launched with its own
+isolation, EnterWorktree without a path. The refusal carries the command to use. It does not see a
+script that calls `git worktree add`, nor an isolation written in an agent's own definition: those
+copies are the sweep's, below. One that must stay, a bench's frozen code for instance, is locked with
+`git worktree lock`.
+
 ## The copies your agents leave behind
 
 **An agent that writes code leaves a full copy of your repository behind, and the kit gives it back.**
@@ -316,6 +348,12 @@ the first hook run schedules on its own (Task Scheduler on Windows, launchd on m
 - lifts a lock whose agent is no longer alive — its session is gone, or its transcript has not moved
   for a day in a session still open (a lock names the session's pid, and one session open four days
   held 30 of them); never the lock of an agent still at work, nor one written by hand;
+- in a repository that declares a pool, removes on the same terms a copy outside it, wherever it
+  stands, when it was made after the machine first saw the declaration and holds no ignored file that
+  no build or install makes; an older one is counted and named, never removed;
+- says once when a repository without a pool holds more than 20 copies outside `.claude/worktrees/`,
+  which no pass removes: on 19 December 2026 one held 420 that way, 217 GB, and every pass had
+  answered « 0 agent copies removed »;
 - empties the build outputs of any worktree idle three days — what `.castalie/worktrees.json`
   declares under `regenerable` (`{ "regenerable": ["bin", "obj", "**/node_modules"] }`), else
   `bin`, `obj`, `dist`, `build`, `target` and their kin — and only folders git reports as ignored;
@@ -715,6 +753,9 @@ cs artifact publish ./deck          # the folder's index.html and its files, for
 cs artifact list                    # the workspace's artifacts, with their addresses
 cs site publish ./site --exclude material   # the folder as the workspace's site, uploaded as bytes
 cs worktrees status                 # what a sweep would remove, copy by copy, and what each one keeps
+cs worktrees take --for "invoices"  # a free copy of the project's pool, up to date; prints its path
+cs worktrees give-back 3            # returns it, once its work is pushed
+cs worktrees pool                   # every copy, who holds it, and the ones outside the pool
 cs worktrees sparse --write         # worktree.sparsePaths = the tracked folders minus agentCheckoutExclude
 ```
 
@@ -844,7 +885,7 @@ The output is gitignored. It is a build artifact, not a second copy to maintain.
 .claude-plugin/marketplace.json   # marketplace entry
 cs/
   .claude-plugin/plugin.json      # plugin manifest
-  hooks/hooks.json                # the guard on CLAUDE.md, the work in hand (taken on a write, stamped with its session, sorted by owner at every start), three Stop hooks (work recorded, slot given back, worktree sweep — the last also on SubagentStop and SessionEnd), and the pane's module
+  hooks/hooks.json                # the guard on CLAUDE.md, the guard on working copies beyond the pool, the work in hand (taken on a write, stamped with its session, sorted by owner at every start), three Stop hooks (work recorded, slot given back, worktree sweep — the last also on SubagentStop and SessionEnd), and the pane's module
   hooks/register.ts               # the plugin's one hooks module: it registers the pane and the hand-back of answers
   hooks/where/                    # the pane beside the transcript: its rows are pure functions, its bind is register.ts
   hooks/answers/                  # the answer to a decision the session filed, handed back at the next prompt; it draws nothing
@@ -866,6 +907,8 @@ cs/
   bin/config.mjs                  # where the endpoint and a hand-written token are read from
   bin/agent-tasks.mjs             # cs agent-tasks: this workstation's agent tasks, reported to Castalie
   bin/worktree-sweep.mjs          # cs worktrees: agent copies and build outputs given back, the disk watched
+  bin/worktree-pool.mjs           # cs worktrees take, give-back, pool: a fixed number of copies, handed out under a lock
+  bin/worktree-pool-command.mjs   # the `git worktree add` calls a shell command makes, for the guard hook
   bin/worktree-settings.mjs       # cs worktrees sparse, and the pass's check of kit updates and agent copies' folders
   bin/prompt-screen.mjs           # cs prompt screen: Jev screens a text before an unattended agent reads it
   bin/prompt-gate.mjs             # cs prompt gate: a stored resume prompt screened before it is played

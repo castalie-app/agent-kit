@@ -276,6 +276,14 @@ sub-agents.** It opens a session in that project, unasked, and hands over, the h
 session's starting prompt, never as a message it may not read: its own tools would file that work
 in the wrong workspace. A tab is always opened through the project's own launcher, with the project's colours and profile, never by a bare terminal command (`wt new-tab`, `start`), and never with the environment of the session's own tools, which a new tab inherits (colours switched off, the launching session's identity): it is started through the desktop's own shell, as a click on the launcher would; a project without a launcher opens it in the terminal profile the person uses, never a colourless default and never with `NO_COLOR` set.
 
+**A repository that fixes how many working copies it keeps hands them out by command**
+(`pool` in `.castalie/worktrees.json`): `cs worktrees take --for "<what for>"` gives a free one, up to
+date, held by your session; `cs worktrees give-back <number>` returns it once its work is pushed, a
+sub-agent's included: there you give it back, nothing else does before your session ends. All taken:
+the answer says who holds what; give back one whose work is pushed, or wait with `--wait <minutes>`.
+Never `git worktree add`, never an agent's own isolation there. (`cs` is
+`node "<plugin folder>/bin/cs.mjs"`.)
+
 **One build at a time, run by the session that delegates.** A sub-agent writes, reviews, commits
 and pushes. It never compiles, never runs a test suite or a gate, never releases or publishes,
 whatever the skill it plays says: it stops before that step and hands back its branch, its head and
@@ -318,7 +326,7 @@ task in a person's own scheduler that starts an agent session on the team's work
 prompt becomes an agentic scheduled task. A person's own automations — their mailbox, their bank —
 are theirs, and none of this touches them.
 
-**A sub-agent's copy is given back by the kit**, not by you: the `worktree-sweep` hook removes a copy
+**Without a pool, a sub-agent's copy is given back by the kit**, not by you: the `worktree-sweep` hook removes a copy
 under `.claude/worktrees/` once nothing in it exists nowhere else and nobody touched it for a day. So
 an agent that writes pushes what it keeps — a commit pushed nowhere, or an uncommitted file, holds the
 whole copy on the disk until a person deals with it.

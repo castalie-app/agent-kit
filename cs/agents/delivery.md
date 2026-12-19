@@ -87,6 +87,7 @@ shared working directory: each is a `partial` with the reason.
 Four questions, and the last two are the ones everybody forgets:
 
 ```bash
+git show origin/HEAD:.castalie/worktrees.json     # a `pool` there: the kit hands copies out (`cs worktrees take`), that is the mechanism
 git worktree list                 # is there a pool at all, or one shared checkout?
 ls scripts/ bin/ tools/ 2>/dev/null | head -40   # is there a launcher that opens one?
 gh pr list --state merged --limit 50 --json headRefName --jq '.[].headRefName'   # which copies sit on a branch already merged?
