@@ -1,6 +1,6 @@
 ---
 name: schema
-description: Observes the irreversible half — how tables and columns change, whether migrations can be undone without downtime, whether data repairs go through a gate, and how servers are reached. This is the level where incidents stop being recoverable, so it looks for guards, not intentions. Returns what it saw; the main session records it once the user has confirmed anything that is not green. Read-only.
+description: Observes the irreversible half — how tables and columns change and whether recent migrations follow the shared naming convention, whether migrations can be undone without downtime, whether data repairs go through a gate, and how servers are reached. This is the level where incidents stop being recoverable, so it looks for guards, not intentions. Returns what it saw; the main session records it once the user has confirmed anything that is not green. Read-only.
 model: sonnet
 color: orange
 tools: Read, Glob, Grep, Bash
@@ -28,7 +28,25 @@ holds the password. The guard has four parts, and you check them one by one:
 
 Look for the migration runner, its ordering table, its lock, its dry-run mode. A good tooled path
 with none of the four guards is `partial` with `unguarded_power: true` — say plainly which of the
-four are missing. **A missing database privilege is not one of the four**: a privilege is granted
+four are missing.
+
+**The naming check is measured on what the project wrote, not on what it says.** The rule is the
+kit's shared convention, section *Names in code and schema* of
+`${CLAUDE_PLUGIN_ROOT}/instructions/shared-conventions.md`, plus any rule the project's own
+instructions add. Read the migrations written in the last 90 days — at least the 20 most recent,
+by the order the runner plays them — and check every `CREATE TABLE`, `RENAME` and added column
+(`ALTER TABLE … ADD`, a `CHANGE` that renames) against it:
+
+- a table not in lowercase snake_case, or singular without an exempt suffix (an irregular plural —
+  `people`, `criteria`, `media` — is plural);
+- a non-reference table created without `id`, `date_created`, `last_update` or `is_active`;
+- a `TINYINT(1)`, `BOOL` or `BOOLEAN` column without a verbal prefix;
+- a French word or `nb_` in a table or column name.
+
+Older migrations are history: never count them. A deviation is a statement, not a file: report how
+many of the statements read deviate, per rule, with three examples at most (file and name). None
+deviate: this part holds, whether or not a check enforces it. Some do: this part is missing — the
+criterion is `partial` at best, and the evidence names the rule broken most often. **A missing database privilege is not one of the four**: a privilege is granted
 back in one statement, and a guard that a `GRANT` removes was never a guard.
 
 ## `migrations_reversible`

@@ -233,6 +233,26 @@ person and the next machine read it, in a diff; what is personal to one develope
 user `CLAUDE.md`. A memory file found under the project is carried into the repository, then
 deleted.
 
+## Names in code and schema
+
+**Every project names its code and its schema the same way.** A project's own instructions add
+rules of their own; they never contradict these.
+
+- Code, identifiers, comments, table and column names are in English, never in French.
+- A table is plural, lowercase snake_case (`invoices`). A log or settings table may stay singular
+  when it ends in `_log`, `_history`, `_audit`, `_stats`, `_status` or `_settings`.
+- A table carries `id`, `date_created`, `last_update` and `is_active`, except a reference table,
+  which ends in `_statuses`, `_types` or `_categories`.
+- A boolean (`TINYINT(1)`, `BOOL`, `BOOLEAN`) starts with a verb: `is_`, `are_`, `was_`, `were_`,
+  `has_`, `have_`, `had_`, `can_`, `could_`, `should_`, `must_`, `may_`, `might_`, `shall_`,
+  `will_`, `would_`, `need_`, `needs_`, `do_`, `does_`, `did_`, or `allow`, `enable`, `disable`,
+  `use`, `require`, `include`, `exclude`, `accept`, `send`, `show`, `hide`, `force`, `skip`,
+  `ignore`, `prefer`, `want` followed by `_` or `s_`, or `allowed_`, `enabled_`, `disabled_`,
+  `required_` (`is_archived`, never `archived`).
+- No name carries a French word (`adresse`, `ville`, `pays`, `limite`, `obligatoire`,
+  `enregistrement`, `proprio`…) nor `nb_`: a count ends in `_count`.
+- A comment fits on one line, in English, and says what the code cannot.
+
 ## Code is written in a skill, on a work item
 
 **Code is written from inside one of the kit's skills, which the session picks itself, never asking
