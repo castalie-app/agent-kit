@@ -89,12 +89,12 @@ try {
 let poolCommand = "";
 try {
   const { declaredPool, mainCheckoutOf } = await import("../bin/worktree-sweep.mjs");
-  const { command } = await import("../bin/worktree-pool.mjs");
+  const { command, handOut, readRegister } = await import("../bin/worktree-pool.mjs");
   const { slotNumber } = await import("../bin/worktree-settings.mjs");
   const main = mainCheckoutOf(cwd);
   const pool = main && declaredPool(main);
   const n = pool?.size ? slotNumber(main, pool, git(cwd, ["rev-parse", "--show-toplevel"]) || cwd) : null;
-  if (n) poolCommand = command(`give-back ${n}`);
+  if (n) poolCommand = command(`give-back ${handOut(n, readRegister(main).slots[n])}`);
 } catch { /* the plain gesture is said */ }
 
 process.stdout.write(JSON.stringify({

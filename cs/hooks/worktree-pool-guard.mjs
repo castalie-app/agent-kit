@@ -58,7 +58,7 @@ try {
           `This repository keeps ${size} working ${size === 1 ? "copy" : "copies"}, a number fixed in .castalie/worktrees.json, and reuses them: no other is created.\n\n`
           + `Take a free one, put on the default branch and held by this session; the command prints its path:\n  ${command("take --for \"<what it is for>\"")}\n\n`
           + (agent ? "For an agent: take the copy first, launch the agent without isolation, and name that path in its brief as the only folder it writes in.\n\n" : "")
-          + `Once its work is pushed, give it back:\n  ${command("give-back <number>")}\n\n`
+          + `Once its work is pushed, give it back by the full number that command printed (3-k3f9):\n  ${command("give-back <number>")}\n\n`
           + "When all are taken, the first command says who holds each.",
       },
     }));

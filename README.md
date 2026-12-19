@@ -316,7 +316,9 @@ repository without it works as it did, and `"pool": false` says the project has 
   has it, and prints its path. A session and a sub-agent take one the same way, and two takers at the
   same instant never get the same.
   `--wait 30` waits for one when all are taken; `--resume 3` takes copy 3 as it was left, work included.
-- `cs worktrees give-back 3` returns it once its work is pushed. The copy of a session that ended
+- `cs worktrees give-back 3-k3f9` returns it once its work is pushed. The number is the one `take`
+  printed, drawn for that hand-out alone: the agents of one session cannot give each other's copy back.
+  The copy of a session that ended
   comes back by itself, and so does one that holds nothing and where nobody moved for a day.
 - `cs worktrees pool` shows each copy, who holds it and for what, and the copies outside the pool.
 
@@ -754,7 +756,7 @@ cs artifact list                    # the workspace's artifacts, with their addr
 cs site publish ./site --exclude material   # the folder as the workspace's site, uploaded as bytes
 cs worktrees status                 # what a sweep would remove, copy by copy, and what each one keeps
 cs worktrees take --for "invoices"  # a free copy of the project's pool, up to date; prints its path
-cs worktrees give-back 3            # returns it, once its work is pushed
+cs worktrees give-back 3-k3f9       # returns it, once its work is pushed
 cs worktrees pool                   # every copy, who holds it, and the ones outside the pool
 cs worktrees sparse --write         # worktree.sparsePaths = the tracked folders minus agentCheckoutExclude
 ```

@@ -49,13 +49,13 @@ export function simpleCommands(command, powershell = false) {
 }
 
 /**
- * A folder as the shell spelled it, for Node: `~`, a variable the same command set, Git Bash's `/d/…`
+ * A folder as the shell spelled it, for Node: `~`, a variable the same command or the session set, Git Bash's `/d/…`
  * on Windows. Null when only the shell knows it, and for a network folder: the hook reads a command
  * nobody has approved yet, and looking at the folder would already open a connection to its server.
  */
 function folder(word, dir, variables, platform) {
   if (word === undefined) return null;
-  let path = word.replace(/\$(?:env:)?(?:\{(\w+)\}|(\w+))/g, (all, a, b) => variables.get(a ?? b) ?? all).replace(/^~(?=$|[\\/])/, () => homedir());
+  let path = word.replace(/\$(?:env:)?(?:\{(\w+)\}|(\w+))/g, (all, a, b) => variables.get(a ?? b) ?? process.env[a ?? b] ?? all).replace(/^~(?=$|[\\/])/, () => homedir());
   if (/[$`*?]/.test(path)) return null;
   if (/^[\\/]{2}/.test(path) && !/^[\\/]{2}/.test(dir || "")) return null;
   if (platform === "win32") path = path.replace(/^\/([a-zA-Z])(?=$|\/)/, "$1:/");

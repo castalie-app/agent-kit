@@ -19,11 +19,16 @@
 // limit: an entry whose copy holds nothing, where nobody moved for a day and no session is open, was
 // forgotten, and the copy is handed out when no other is left.
 //
+// EACH HAND-OUT HAS ITS OWN NUMBER, `3-k3f9`: the copy, then a key drawn for this one. All the agents of a
+// session share its process, so « held by my session » does not say by whom: an agent that gave copy 3
+// back could give it back again, under the one that took it since. While a copy is held, the key is asked.
+//
 // TWO TAKERS NEVER GET THE SAME COPY. The entry is written under one lock, on a copy checked again
 // under it; git's scans and checkouts, which can take minutes, run outside, the checkout on a copy
 // already held. Git is never told to overwrite: a file in the way, an ignored one included, makes it
 // refuse, and a question it cannot answer keeps the copy.
 
+import { randomInt } from "node:crypto";
 import { existsSync, readdirSync, renameSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -65,6 +70,11 @@ export function command(args = "") {
   const cli = stableCliPath(fileURLToPath(new URL("./cs.mjs", import.meta.url)));
   return `node "${cli}" worktrees ${args}`.trim();
 }
+
+/** The key of one hand-out: four signs nobody misreads, drawn anew each time. */
+const newKey = () => Array.from({ length: 4 }, () => "abcdefghjkmnpqrstuvwxyz23456789"[randomInt(31)]).join("");
+/** How a hand-out is named: `3-k3f9`, or `3` for a copy nobody holds. */
+export const handOut = (n, entry) => (entry?.key ? `${n}-${entry.key}` : String(n));
 
 // ── The register ────────────────────────────────────────────────────────────
 
@@ -200,7 +210,7 @@ export function inspect(n, context) {
     const touched = onDisk ? Math.max(since, lastActivity(path)) : since;
     const forgotten = !open && (now - touched) / HOUR >= FORGOTTEN_HOURS && onDisk && known && !unsavedWork(path, context);
     const when = new Date(since).toISOString().slice(0, 16).replace("T", " ");
-    return answer(forgotten ? "forgotten" : "taken", `${who}, since ${when} UTC`, { pid: holder.pid });
+    return answer(forgotten ? "forgotten" : "taken", `${who}, since ${when} UTC`, { pid: holder.pid, number: handOut(n, holder) });
   }
 
   if (!known) {
@@ -270,7 +280,7 @@ export function table(states) {
   return states.map((s) => {
     const branch = s.branch ? ` · ${s.branch}` : "";
     const why = { free: "", forgotten: ` — untouched for a day, taken by ${s.why}` }[s.state] ?? ` — ${s.why}`;
-    return `  ${String(s.n).padStart(2)}  ${WORDS[s.state].padEnd(10)}  ${shown(basename(s.path))}${branch}${why}`;
+    return `  ${(s.number ?? String(s.n)).padEnd(7)}  ${WORDS[s.state].padEnd(10)}  ${shown(basename(s.path))}${branch}${why}`;
   }).join("\n");
 }
 
@@ -417,13 +427,13 @@ function openPool(dir, options) {
 }
 
 /**
- * Takes a copy: `{ n, path, commit, size, online }`, or `{ full: true, states }` when none can be handed out.
+ * Takes a copy: `{ n, number, path, commit, size, online }`, or `{ full: true, states }` when none can be handed out.
  * `label` says what it is for, to whoever finds every copy taken; `wait` is in minutes.
  */
 export function take(dir, { label = null, pid = null, wait = 0, env, tty, parent, onWait = () => {}, ...options } = {}) {
   const until = Date.now() + wait * 60_000;
   let base = openPool(dir, options);
-  const entry = { ...callerOf({ env, pid, tty, parent, sessions: base.sessions }), for: label };
+  const entry = { ...callerOf({ env, pid, tty, parent, sessions: base.sessions }), for: label, key: newKey() };
   const refused = new Map();
   for (let told = false; ;) {
     const { main, pool, defaultBranch, online } = base;
@@ -452,52 +462,61 @@ export function take(dir, { label = null, pid = null, wait = 0, env, tty, parent
     });
     if (!problem) {
       const never = slot.state === "absent" ? unsavedWork(slot.path, base) : null;
-      return { n: slot.n, path: slot.path, size: pool.size, commit: head.out, branch: defaultBranch, online, ...(never ? { never } : {}) };
+      return { n: slot.n, number: handOut(slot.n, entry), path: slot.path, size: pool.size, commit: head.out, branch: defaultBranch, online, ...(never ? { never } : {}) };
     }
     refused.set(slot.n, problem);
   }
 }
 
-/** Takes copy `target` as it was left, work included, for whoever finishes it. Resets nothing. */
+/** Takes copy `target` as it was left, work included, for whoever finishes it. Resets nothing, draws a new key. */
 export function resume(dir, target, { label = null, pid = null, env, tty, parent, ...options } = {}) {
   const base = openPool(dir, options);
-  const n = slotNamed(base.main, base.pool, target, dir);
+  const { n, key } = slotNamed(base.main, base.pool, target, dir);
   const path = slotPath(base.main, base.pool, n);
   if (!base.worktrees.some((w) => samePath(real(w.path), real(path)))) throw new PoolError(`copy ${n} was never created: there is nothing to resume.`);
   const caller = callerOf({ env, pid, tty, parent, sessions: base.sessions });
+  const entry = { ...caller, for: label, key: newKey(), since: new Date().toISOString() };
   withRegister(base.main, (register) => {
-    refuseIfHeld(n, path, register, caller, base);
-    register.slots[n] = { ...caller, for: label, since: new Date().toISOString() };
+    refuseIfHeld(n, key, path, register, caller, base);
+    register.slots[n] = entry;
     delete register.freed[n];
   });
-  return { n, path, size: base.pool.size, branch: base.worktrees.find((w) => samePath(real(w.path), real(path))).branch, holds: unsavedWork(path, base) };
+  return { n, number: handOut(n, entry), path, size: base.pool.size, branch: base.worktrees.find((w) => samePath(real(w.path), real(path))).branch, holds: unsavedWork(path, base) };
 }
 
-/** Throws when copy `n` is somebody else's: a live holder in the register, or a session open in it. */
-function refuseIfHeld(n, path, register, caller, { configDirs, alive }) {
+/**
+ * Throws when copy `n` is somebody else's: a live holder in the register, a session open in it, or
+ * another hand-out than the one `key` names, taken by the same session for another of its agents.
+ */
+function refuseIfHeld(n, key, path, register, caller, { configDirs, alive }) {
   const sessions = liveSessions(configDirs, alive);
   const entry = register.slots[n];
   const other = entry?.pid && entry.pid !== caller.pid && holderAlive(entry, sessions, alive) ? entry : null;
   const open = sessionOpenIn(path, sessions);
   const who = other || (open && open.pid !== caller.pid ? { name: open.name, session: open.sessionId, pid: open.pid } : null);
   if (who) throw new PoolError(`copy ${n} is held by ${shown(who.name || who.session || "another session")} (PID ${who.pid}): that session gives it back, or frees it when it ends.`);
+  if (entry?.key && entry.key !== key && holderAlive(entry, sessions, alive)) {
+    throw new PoolError(`copy ${n} is ${key ? "no longer yours: it is " : ""}held${entry.for ? ` for « ${shown(entry.for)} »` : ""}. Name it by the full number its taker was given, ${n}-…; \`cs worktrees pool\` shows it.`);
+  }
+  if (key && !entry) throw new PoolError(`copy ${n} was already given back.`);
   const busy = busyWith(entry, alive, Date.now());
   if (busy && busy !== process.pid) throw new PoolError(`copy ${n} is being handed over by another command (PID ${busy}): try again.`);
 }
 
 // ── give-back ───────────────────────────────────────────────────────────────
 
-/** The copy a number or a path names; without either, the one `dir` stands in. */
+/** The copy a number (`3`, or `3-k3f9` for one hand-out) or a path names, `{ n, key }`; without either, the one `dir` stands in. */
 function slotNamed(main, pool, target, dir) {
-  if (/^\d+$/.test(target || "")) {
-    const n = Number(target);
-    if (n >= 1 && n <= pool.size) return n;
-    throw new PoolError(`the pool has ${plural(pool.size, "copy", "copies")}, numbered from 1: there is no ${target}.`);
+  const numbered = /^(\d+)(?:-([a-z0-9]{4}))?$/.exec(target || "");
+  if (numbered) {
+    const n = Number(numbered[1]);
+    if (n >= 1 && n <= pool.size) return { n, key: numbered[2] ?? null };
+    throw new PoolError(`the pool has ${plural(pool.size, "copy", "copies")}, numbered from 1: there is no ${numbered[1]}.`);
   }
   const path = real(resolve(dir, target || "."));
   for (let n = 1; n <= pool.size; n++) {
     const slot = real(slotPath(main, pool, n));
-    if (samePath(slot, path) || inside(path, slot)) return n;
+    if (samePath(slot, path) || inside(path, slot)) return { n, key: null };
   }
   throw new PoolError(`${shown(path, 300)} is not a copy of the pool. Name one by its number.`);
 }
@@ -510,12 +529,12 @@ export function giveBack(dir, target, { pid = null, env, tty, parent, ...options
   // Up to date first: a branch merged and deleted on the server is work that is safe.
   const base = openPool(dir, options);
   const { main, pool, defaultBranch } = base;
-  const n = slotNamed(main, pool, target, dir);
+  const { n, key } = slotNamed(main, pool, target, dir);
   const path = slotPath(main, pool, n);
   const caller = callerOf({ env, pid, tty, parent, sessions: base.sessions });
   let before;
   withRegister(main, (register) => {
-    refuseIfHeld(n, path, register, caller, base);
+    refuseIfHeld(n, key, path, register, caller, base);
     before = register.slots[n];
     register.slots[n] = { ...(before ?? { ...caller, since: new Date().toISOString() }), returning: process.pid, busySince: new Date().toISOString() };
   });
@@ -590,7 +609,7 @@ export function runPool(name, argv, { log = console.log, warn = console.error, .
       if (args.resume !== undefined) {
         const back = resume(dir, args.resume, caller);
         log(args.json ? JSON.stringify(back, null, 2) : back.path);
-        warn(`cs worktrees · copy ${back.n} of ${back.size}, as it was left${back.branch ? ` on ${shown(back.branch)}` : ""}${back.holds ? `: ${back.holds}` : ""}. Once the work is pushed: ${command(`give-back ${back.n}`)}`);
+        warn(`cs worktrees · copy ${back.n} of ${back.size}, as it was left${back.branch ? ` on ${shown(back.branch)}` : ""}${back.holds ? `: ${back.holds}` : ""}. Once the work is pushed: ${command(`give-back ${back.number}`)}`);
         return 0;
       }
       const full = (got) => `cs worktrees · ${basename(got.main)}: none of its ${plural(got.pool.size, "copy", "copies")} is free, and no other is created.\n${table(got.states)}`;
@@ -603,7 +622,7 @@ export function runPool(name, argv, { log = console.log, warn = console.error, .
       }
       log(args.json ? JSON.stringify(got, null, 2) : got.path);
       warn(`cs worktrees · copy ${got.n} of ${got.size}, on ${shown(got.branch || "HEAD")} ${got.commit.slice(0, 9)}${got.online ? "" : " (the server did not answer: the last state known here)"}. `
-        + `Create your branch in it. Once the work is pushed: ${command(`give-back ${got.n}`)}`);
+        + `Create your branch in it. Once the work is pushed: ${command(`give-back ${got.number}`)}`);
       if (got.never) warn(`cs worktrees · a checkout nobody touched already shows ${got.never} (\`git status\` there): as long as the default branch does that, its copies cannot come back.`);
       return 0;
     }
