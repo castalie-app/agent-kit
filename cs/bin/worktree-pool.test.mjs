@@ -527,9 +527,18 @@ test("a worktree add is read in the command, never in a text that mentions one",
   ]) assert.deepEqual(paths(quiet), [], quiet);
   assert.deepEqual(paths("cat <<EOF > a\ntext\nEOF\ngit worktree add ../after"), ["after"]);
   assert.deepEqual(paths("cat > n.md <<\\EOF\ngit worktree add ../x\nEOF"), []);
-  for (const kept of ["$null = git worktree add ../x", "$out=git worktree add ../x", "$script:log += git worktree add ../x", "[void](git worktree add ../x)", "$a = $b = git worktree add ../x"]) {
+  for (const kept of ["$null = git worktree add ../x", "$out=git worktree add ../x", "$script:log += git worktree add ../x", "[void](git worktree add ../x)", "$a = $b = git worktree add ../x", "[string]$o = git worktree add ../x", "${o} = git worktree add ../x", "$h.o = git worktree add ../x"]) {
     assert.deepEqual(paths(kept, { powershell: true }), ["x"], kept);
   }
+  // A folder whose value is not certain is not judged.
+  for (const unsure of ["$d = '/a/'; $d += 'src'", "$d='/a'; git -C $d status; $d=Join-Path '/b' other", "$d='/a'; foreach($d in '/b','/c'){ git status }", "$D = '/a'; $d = Get-Item /b"]) {
+    assert.deepEqual(paths(`${unsure}; git -C $d worktree add ../x`, { powershell: true }), [], unsure);
+  }
+  assert.deepEqual(paths('R=/a; for R in /b /c; do git -C "$R" worktree add ../x; done'), []);
+  assert.deepEqual(paths("$Repo = '/a'; git -C $repo worktree add ../x", { powershell: true }), ["x"]);
+  const start = Date.now();
+  worktreeAdds("$a=$a=".repeat(4000) + " x".repeat(19_000), cwd, { powershell: true });
+  assert.ok(Date.now() - start < 2000, "a long chain does not outlast the hook");
   assert.deepEqual(paths("$s = 'git worktree add ../x'\n$t = ''\n$u = @()", { powershell: true }), []);
   assert.deepEqual(paths("<# \ngit worktree add ../x\n#> git status", { powershell: true }), []);
   // Where only the shell knows the folder the command runs in, nothing is judged.

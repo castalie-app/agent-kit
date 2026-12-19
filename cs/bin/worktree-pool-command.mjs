@@ -55,7 +55,7 @@ export function simpleCommands(command, powershell = false) {
  */
 function folder(word, dir, variables, platform) {
   if (word === undefined) return null;
-  let path = word.replace(/\$(env:)?(?:\{(\w+)\}|(\w+))/gi, (all, env, a, b) => variables.get(a ?? b) ?? variables.session(a ?? b, env) ?? all).replace(/^~(?=$|[\\/])/, () => homedir());
+  let path = word.replace(/\$(env:)?(?:\{(\w+)\}|(\w+))/gi, (all, env, a, b) => variables.get(variables.key(a ?? b)) ?? variables.session(a ?? b, env) ?? all).replace(/^~(?=$|[\\/])/, () => homedir());
   if (/[$`*?]/.test(path)) return null;
   if (/^[\\/]{2}/.test(path) && !/^[\\/]{2}/.test(dir || "")) return null;
   if (platform === "win32") path = path.replace(/^\/([a-zA-Z])(?=$|\/)/, "$1:/");
@@ -64,6 +64,8 @@ function folder(word, dir, variables, platform) {
 }
 
 const LEADING = /^(?:sudo|env|command|exec|time|nohup|then|do|else|if|while|until|!|[A-Za-z_]\w*=.*)$/;
+/** PowerShell's `$x`, `${x}`, `$env:X`, `[type]$x`, `$x.member`, alone or glued to its operator: type, name, member, operator, rest. */
+const ASSIGNED = /^(\[[^\]\s]*\]+)?\$\{?(?:\w+:)?(\w+)\}?((?:\.\w+|\[[^\]\s]*\])+)?(?:((?:\+|\?\?)?=)(.*))?$/s;
 const GIT_VALUE = new Set(["-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env"]);
 const ADD_VALUE = new Set(["-b", "-B", "--reason"]);
 
@@ -73,25 +75,40 @@ export function worktreeAdds(command, cwd, { powershell = false, platform = proc
   if (depth > 4 || String(command || "").length > 64_000) return [];
   const found = [];
   const stack = [];
-  const variables = new Map([["HOME", homedir()], ["USERPROFILE", homedir()], ["PWD", cwd]]);
+  const variables = new Map();
+  variables.key = (name) => (powershell ? name.toLowerCase() : name);
+  for (const [name, value] of [["HOME", homedir()], ["USERPROFILE", homedir()], ["PWD", cwd]]) variables.set(variables.key(name), value);
   // The session's own variables, unless the command gives the name a value this reading cannot know.
   // Names are compared without their case: at worst one more command is not judged.
   const assigned = new Set();
+  const looped = new Set();   // given by a loop, a `read`: never a value written here, even one set before
   for (const m of String(command).matchAll(/\b(?:for|foreach|read|declare|local|typeset|mapfile|readarray)\b([^;&|\n]*)/gi)) {
-    for (const word of m[1].match(/\w+/g) || []) assigned.add(word.toLowerCase());
+    for (const word of m[1].match(/\w+/g) || []) { assigned.add(word.toLowerCase()); looped.add(word.toLowerCase()); }
   }
-  for (const m of String(command).matchAll(/\$(?:env:)?(\w+)\s*=(?!=)/gi)) assigned.add(m[1].toLowerCase());
+  // A variable is worth a folder only while its value is certain: one plain word, set by `=`. Any other way
+  // of setting it makes it unknown, and a command run in an unknown folder is not judged.
+  const record = (name, value) => {
+    if (value === null || looped.has(name.toLowerCase())) variables.delete(variables.key(name));
+    else variables.set(variables.key(name), value);
+  };
+  for (const m of String(command).matchAll(/\$\{?(?:\w+:)?(\w+)\}?\s*(?:\+|\?\?)?=(?!=)/g)) assigned.add(m[1].toLowerCase());
   // Two shells, two spellings: `$NAME` in Bash, in its exact case, `$env:NAME` alone in PowerShell.
   variables.session = (name, env) => (!assigned.has(name.toLowerCase()) && (powershell ? !!env : !env && Object.keys(process.env).includes(name)) ? process.env[name] : undefined);
   let dir = cwd;   // null once a `cd` went where only the shell knows: what follows is not judged
   for (let all of simpleCommands(command, powershell)) {
     // `$x = 'a'` sets a variable; `$null = git …`, `$x=git …` run a command and keep what it prints.
-    for (let set; powershell && (set = /^\$(?:\w+:)?(\w+)(?:\+?=(.*))?$/is.exec(all[0] ?? "")) && (set[2] !== undefined || /^\+?=$/.test(all[1] ?? ""));) {
-      all = set[2] !== undefined ? [set[2], ...all.slice(1)].filter(Boolean) : all.slice(2);
-      if (all.length === 1) { variables.set(set[1], all[0]); all = []; }
+    for (let i = 0; powershell && i < 20; i++) {
+      const set = ASSIGNED.exec(all[0] ?? "");
+      const glued = set?.[4] !== undefined;
+      const operator = glued ? set[4] : set && /^(?:\+|\?\?)?=$/.exec(all[1] ?? "")?.[0];
+      if (!operator) break;
+      all = glued ? [set[5], ...all.slice(1)].filter(Boolean) : all.slice(2);
+      const plain = operator === "=" && !set[1] && !set[3] && all.length === 1;
+      record(set[2], plain ? all[0] : null);
+      if (plain) all = [];
     }
     if (all.every((w, i) => /^[A-Za-z_]\w*=/.test(w) || (i === 0 && w === "export"))) {
-      for (const w of all) if (w.includes("=")) variables.set(w.slice(0, w.indexOf("=")), w.slice(w.indexOf("=") + 1));
+      for (const w of all) if (w.includes("=")) record(w.slice(0, w.indexOf("=")), w.slice(w.indexOf("=") + 1));
       continue;
     }
     const first = all.findIndex((w) => !LEADING.test(w));
