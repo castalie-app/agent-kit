@@ -233,6 +233,12 @@ person and the next machine read it, in a diff; what is personal to one develope
 user `CLAUDE.md`. A memory file found under the project is carried into the repository, then
 deleted.
 
+## Code is written in a skill, on a work item
+
+**Code is written from inside one of the kit's skills, which the session picks itself, never asking
+which, and on a spec or a ticket of the workspace created before the first commit; the pull request
+names it.** Work tracked only in a pull request has no written cause.
+
 ## Work you hand off
 
 **What you delegate, you follow.** Parallel work goes to a background sub-agent, in a working
