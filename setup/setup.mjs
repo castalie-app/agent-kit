@@ -23,6 +23,8 @@
 //   c) writes .cs/config.json { endpoint, token } for the `cs` CLI, and makes sure the whole
 //      .cs/ directory is gitignored — neither the token nor the workflow mirror, which carries
 //      a consent decision, ever lands in a committable file;
+//   c') in a repository that starts, declares how many working copies the project keeps
+//      (.castalie/worktrees.json, 8) — `--no-worktree-pool` skips it;
 //   d) smoke-tests the endpoint (GET /api/pm/search?q=ping) with the token;
 //   e) installs the status line that names, under the prompt, what this working copy has
 //      in hand, keeping any status line already configured — `--no-statusline` skips it.
@@ -84,6 +86,9 @@ const REPOSITORY = "castalie-app/agent-kit";
  * anything. `--signup <url>` points at another instance — a test bench — and nothing else should.
  */
 const SIGNUP_ADDRESS = "https://www.castalie.app/api/workspaces";
+
+/** How many working copies a new project keeps until it says otherwise. */
+const POOL_SIZE = 8;
 
 // What Claude Code reads before it loads a single hooks module — the pane beside the
 // transcript among them. Absent, nothing of the module loads, the classic hooks and the
@@ -202,6 +207,7 @@ function parseArgs(argv) {
     else if (a === "--enable-pane") { out.paneOnly = true; }
     else if (a === "--panes-off") { out.panesOff = true; }
     else if (a === "--no-plugin") { out.plugin = false; }
+    else if (a === "--no-worktree-pool") { out.worktreePool = false; }
     else out._.push(a);
   }
   return out;
@@ -230,6 +236,8 @@ const HELP = `castalie-setup — connect your agent to your Castalie workspace
   --no-plugin      connect without installing the plugin: the skills then come from your
                    workspace's MCP server, as castalie:<skill> (the plugin's hooks, panes,
                    browser and cs command stay with the plugin)
+  --no-worktree-pool  do not write .castalie/worktrees.json in a repository that starts (it fixes at
+                   ${POOL_SIZE} how many working copies the project keeps, reused instead of piling up)
   --panes-off      keep the pane from opening by itself (${PANES_SETTING}=off); its command
                    still opens it. Alone, it does nothing else (no token needed)
 
@@ -522,6 +530,33 @@ function writeConfig(endpoint, token) {
 // `cs` CLI uses, the MCP one is what the ASSISTANT uses — the whole point of this command.
 // Testing only the first announced "token accepted" on instances where the agent would then
 // have found no tool at all, which is the single outcome this script exists to rule out.
+/**
+ * c') THE PROJECT'S WORKING COPIES ARE FIXED IN NUMBER FROM THE FIRST DAY — `.castalie/worktrees.json`,
+ * `{ "pool": { "size": 8 } }`: sessions and agents take a free copy and give it back
+ * (`cs worktrees take`), instead of one more full checkout each time. On 19 December 2026 a project
+ * without it held 420 copies, 217 GB.
+ *
+ * Only in a repository that starts: a file already there is the team's own choice, declared or not, and
+ * a repository that already has working copies has a way of its own to make them. Nothing is in force
+ * until the file is on the default branch, so it is named for whoever commits.
+ */
+function declareWorktreePool() {
+  const git = (...a) => spawnSync("git", a, { encoding: "utf8", windowsHide: true });
+  const file = join(".castalie", "worktrees.json");
+  const top = git("rev-parse", "--path-format=absolute", "--show-prefix", "--git-dir", "--git-common-dir");
+  const [prefix, gitDir, commonDir] = (top.stdout || "").split(/\r?\n/);
+  // The root of a main checkout only: never a subfolder, a linked worktree, nor a folder outside git.
+  if (top.status !== 0 || prefix !== "" || gitDir !== commonDir) return;
+  if (existsSync(join(process.cwd(), file))) return;
+  if ((git("worktree", "list", "--porcelain").stdout.match(/^worktree /gm) || []).length !== 1) return;
+  if (["origin/HEAD", "origin/main", "origin/master"].some((ref) => git("cat-file", "-e", `${ref}:.castalie/worktrees.json`).status === 0)) return;
+  step(`Fixing this project's working copies at ${POOL_SIZE}`);
+  mkdirSync(join(process.cwd(), ".castalie"), { recursive: true });
+  writeFileSync(join(process.cwd(), file), JSON.stringify({ pool: { size: POOL_SIZE } }, null, 2) + "\n", "utf8");
+  ok(".castalie/worktrees.json written: commit it to the default branch, where it takes effect for everyone.");
+  ok("Change the number there, or keep the project out of it with \"pool\": false.");
+}
+
 async function smoke(endpoint, token) {
   step("Testing the connection");
 
@@ -819,6 +854,8 @@ async function main() {
   const pluginEntries = readJson(join(claudeConfigDir(), "plugins", "installed_plugins.json"))?.plugins?.[PLUGIN];
   registerMcp(haveClaude, endpoint, token, wantPlugin && Array.isArray(pluginEntries) && pluginEntries.length > 0);
   writeConfig(endpoint, token);
+  // The commands that hand the copies out come with the plugin: declared without it, the number binds nobody.
+  if (wantPlugin && args.worktreePool !== false) declareWorktreePool();
   await smoke(endpoint, token);
   if (args.statusline !== false) installStatusLine(endpoint, token);
   const pane = args.pane === false ? "skipped" : installFunctionHooksFlag();

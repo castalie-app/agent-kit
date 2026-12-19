@@ -1,5 +1,5 @@
 {
-  "description": "Castalie — hold the door on the one file every session pays for, keep the row under the prompt on the work this session took in hand and hand it back to that session alone when it starts again, ask once when a pull request leaves no trace, and once when a merge leaves the working copy on its branch, draw beside the transcript the strategy tree of what this copy has in hand, hand the answer to a decision the session filed back at the next prompt, give back — detached, once an hour, and once a day by a pass it schedules itself — the agent copies whose work is merged or pushed and idle a day, empty the build outputs of copies idle three days, warn when the disk falls under 10 % free, turn on Claude Code's automatic continue after a usage limit for the person unless they turned it off, point the turn it resumes at /cs:continue, put the convention on how a turn ends in force from the first reply, and on Windows turn off PowerShell's update notice for the user, which crashed the tabs launchers open for Claude.",
+  "description": "Castalie — hold the door on the one file every session pays for, refuse a working copy beyond the number a repository fixed and name the command that gives a free one, keep the row under the prompt on the work this session took in hand and hand it back to that session alone when it starts again, ask once when a pull request leaves no trace, and once when a merge leaves the working copy on its branch, draw beside the transcript the strategy tree of what this copy has in hand, hand the answer to a decision the session filed back at the next prompt, give back — detached, once an hour, and once a day by a pass it schedules itself — the agent copies whose work is merged or pushed and idle a day, empty the build outputs of copies idle three days, warn when the disk falls under 10 % free, turn on Claude Code's automatic continue after a usage limit for the person unless they turned it off, point the turn it resumes at /cs:continue, put the convention on how a turn ends in force from the first reply, and on Windows turn off PowerShell's update notice for the user, which crashed the tabs launchers open for Claude.",
   "modules": [
     "./register.ts"
   ],
@@ -12,6 +12,33 @@
             "type": "command",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/claude-md-guard.mjs\"",
             "timeout": 5
+          }
+        ]
+      },
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "if": "Bash(*worktree add*)",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/worktree-pool-guard.mjs\"",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "if": "PowerShell(*worktree add*)",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/worktree-pool-guard.mjs\"",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "Agent|Task|EnterWorktree|Workflow",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/worktree-pool-guard.mjs\"",
+            "timeout": 10
           }
         ]
       }

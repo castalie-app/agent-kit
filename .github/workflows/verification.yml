@@ -101,6 +101,12 @@ jobs:
           git config --global user.name ci
           node --test cs/bin/worktree-sweep.test.mjs
 
+      # The pool of working copies: simultaneous takers get different copies, a copy holding work
+      # nowhere else is neither handed out nor reset, a copy beyond the number is refused, the sweep
+      # removes one made after the declaration and never an older one. Throwaway repositories.
+      - name: A project's working copies stay within the number it fixed
+        run: node --test cs/bin/worktree-pool.test.mjs
+
       # The host's settings the kit cannot ship itself: kit updates switched on by the committed
       # castalie entry, and worktree.sparsePaths computed from agentCheckoutExclude and written as that
       # one key, the rest of the file byte for byte. Throwaway repositories, no network.

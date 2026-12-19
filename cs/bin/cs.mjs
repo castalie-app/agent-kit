@@ -41,6 +41,7 @@
 //   cs content push <type> <id>
 //   cs on-behalf                       # attended or not, and the workspace's robot account
 //   cs agent-tasks report|install      # declare this workstation's agent tasks (agent-tasks.mjs)
+//   cs worktrees take|give-back|pool   # a project's fixed number of working copies (worktree-pool.mjs)
 //   cs worktrees sweep|status|install|uninstall  # give back the copies agents leave behind (worktree-sweep.mjs)
 //   cs prompt screen --kind <k> ...    # screen a text written elsewhere with Jev (prompt-screen.mjs)
 //   cs prompt gate <target> <id>       # clear a stored resume prompt before it is played; a scheduled run goes through (prompt-gate.mjs)
@@ -375,6 +376,8 @@ const HELP = `cs — Castalie project-management CLI
                                     # a PDF filed with the French company register (from
                                     #   company_registry_documents), written straight to <file>
   cs agent-tasks help               # declare this workstation's agent tasks to Castalie
+  cs worktrees take|give-back|pool  # take a free working copy of the project, return it, see who
+                                    #   holds which
   cs worktrees help                 # give back the agent copies and build outputs nobody uses
   cs prompt screen --kind <kind> (--file <path> | --stdin) [--sender <label>] [--subject <s>] [--json]
                                     # screen a text written elsewhere with Jev before an unattended

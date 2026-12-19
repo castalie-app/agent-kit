@@ -22,6 +22,10 @@
 // that session through the hook. So a name from the repository is echoed only cleaned — no control
 // character, at most 60 characters, at most eight names — and an exclude must be a plain folder name.
 //
+// 3. THE POOL. `{ "pool": { "size": 8 } }` in the same file fixes how many working copies the project
+//    keeps, the same number for everyone (worktree-pool.mjs hands them out). It is read here because
+//    the sweep, the commands and the guard hook must all answer it the same way.
+//
 //   cs worktrees sparse [--repo <dir>] [--write]
 
 import { spawnSync } from "node:child_process";
@@ -212,13 +216,66 @@ export function settingsFindings(root, ref = "HEAD", name = basename(root)) {
   const committedSettings = fileAt(root, ref, SETTINGS_FILE);
   const kit = marketplaceFinding(root, ref, name, committedSettings);
   if (kit) findings.push(kit);
-  const state = sparseState({ tracked: trackedTopLevel(root, ref), worktreesText: fileAt(root, ref, WORKTREES_FILE), settingsText: committedSettings });
+  const worktreesText = fileAt(root, ref, WORKTREES_FILE);
+  const pool = readPool(worktreesText);
+  if (pool?.invalid) {
+    findings.push({ key: `pool:invalid@${ref}`, line: `cs worktrees · ${name}: .castalie/worktrees.json on ${ref} declares a pool nobody can read — ${pool.invalid}. No working copy is handed out until it is fixed.` });
+  }
+  const state = sparseState({ tracked: trackedTopLevel(root, ref), worktreesText, settingsText: committedSettings });
   if (state.declared && !state.inSync) {
     const local = sparseState({ tracked: trackedTopLevel(root, "HEAD"), worktreesText: fileOnDisk(root, WORKTREES_FILE), settingsText: fileOnDisk(root, SETTINGS_FILE) });
     const sparse = sparseFinding(state, ref, name, local);
     if (sparse) findings.push(sparse);
   }
   return findings;
+}
+
+// ── 3. The pool of working copies ───────────────────────────────────────────
+
+export const MAX_POOL_SIZE = 64;
+export const DEFAULT_SLOT_NAME = "{repo}-wt{n}";
+/** Past this many copies outside `.claude/worktrees/`, a repository that declares no pool is told once. */
+export const MANY_COPIES = 20;
+
+const caseless = process.platform === "win32" || process.platform === "darwin";
+const samePath = (a, b) => (caseless ? resolve(a).toLowerCase() === resolve(b).toLowerCase() : resolve(a) === resolve(b));
+
+/**
+ * `.castalie/worktrees.json`'s `pool`: null when the file declares none, `{ off: true }` for
+ * `"pool": false` (a project with a mechanism of its own), `{ invalid }` with the reason, else
+ * `{ size, name }`. A name carries `{n}` once, and `{repo}` stands for the main checkout's folder.
+ */
+export function readPool(text) {
+  const pool = parseJson(text).value?.pool;
+  if (pool === undefined || pool === null) return null;
+  if (pool === false) return { off: true };
+  if (!plainObject(pool)) return { invalid: "`pool` is not an object" };
+  if (!Number.isInteger(pool.size) || pool.size < 1 || pool.size > MAX_POOL_SIZE) return { invalid: `\`pool.size\` is not a whole number from 1 to ${MAX_POOL_SIZE}` };
+  const name = pool.name === undefined ? DEFAULT_SLOT_NAME : String(pool.name);
+  const plain = name.replace("{repo}", "").replace("{n}", "");
+  if (!name.includes("{n}") || !/^[\p{L}\p{N}._ -]*$/u.test(plain) || /^[. ]|[. ]$/.test(name)) {
+    return { invalid: "`pool.name` is not a plain folder name carrying {n} once" };
+  }
+  return { size: pool.size, name };
+}
+
+/**
+ * The pool the repository declares, read from `ref` (its default branch on the server): the same
+ * number for every user, whatever branch a copy is on. Without a remote, from the main checkout.
+ */
+export function poolOf(main, ref) {
+  return readPool(ref ? fileAt(main, ref, WORKTREES_FILE) : fileOnDisk(main, WORKTREES_FILE));
+}
+
+/** Where copy number `n` stands: beside the main checkout. */
+export function slotPath(main, pool, n) {
+  return join(dirname(main), pool.name.replace("{repo}", () => basename(main)).replace("{n}", String(n)));
+}
+
+/** The number, 1 to `size`, of the copy `path` is — or null for any other folder. */
+export function slotNumber(main, pool, path) {
+  for (let n = 1; n <= pool.size; n++) if (samePath(slotPath(main, pool, n), path)) return n;
+  return null;
 }
 
 // ── Writing one key, the rest of the file untouched ─────────────────────────
