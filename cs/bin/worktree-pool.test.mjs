@@ -534,6 +534,11 @@ test("a worktree add is read in the command, never in a text that mentions one",
   for (const unsure of ["$d = '/a/'; $d += 'src'", "$d='/a'; git -C $d status; $d=Join-Path '/b' other", "$d='/a'; foreach($d in '/b','/c'){ git status }", "$D = '/a'; $d = Get-Item /b"]) {
     assert.deepEqual(paths(`${unsure}; git -C $d worktree add ../x`, { powershell: true }), [], unsure);
   }
+  // A name merely mentioned afterwards, in a message, a comment or another loop, stays certain.
+  for (const sure of ['W=../x; git worktree add "$W" && echo "ready for $W"', 'W=../x # a copy for W\ngit worktree add $W', 'W=../x; git worktree add $W; for f in "$W"/*; do echo $f; done', "declare W=../x; git worktree add $W"]) assert.deepEqual(paths(sure), ["x"], sure);
+  for (const sure of ["$w = '../x'; git worktree add $w; foreach ($f in '.env') { Copy-Item $f $w }", "$path = '../x'; $env:PATH += ';D:/t'; git worktree add $path", "$w = '../x'; $w ??= 'y'; git worktree add $w"]) assert.deepEqual(paths(sure, { powershell: true }), ["x"], sure);
+  assert.deepEqual(paths("R=/a; R+=/../b; git -C $R worktree add ../x"), []);
+  assert.deepEqual(paths("$d = '/a'; $d, $e = '/b','c'; git -C $d worktree add ../x", { powershell: true }), []);
   assert.deepEqual(paths('R=/a; for R in /b /c; do git -C "$R" worktree add ../x; done'), []);
   assert.deepEqual(paths("$Repo = '/a'; git -C $repo worktree add ../x", { powershell: true }), ["x"]);
   const start = Date.now();
