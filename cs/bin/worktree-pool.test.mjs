@@ -63,6 +63,8 @@ function orphan(f, n) {
   register.slots[n].pid = DEAD;
   writeFileSync(file, JSON.stringify(register));
 }
+/** The full number of the hand-out that holds copy `n`, as its taker read it. */
+const held = (f, n) => { const key = readRegister(f.main).slots[n]?.key; return key ? `${n}-${key}` : String(n); };
 const stateOf = (f, n, extra = {}) => poolState(f.main, { ...f.options, ...extra }).states[n - 1];
 
 test("the declaration: a size, a name carrying {n}, or an explicit no", () => {
@@ -90,13 +92,13 @@ test("take creates, then reuses, always on the default branch of the server; the
   git(first.path, "checkout", "-q", "-b", "feat/x");
   write(first.path, ".castalie/worktrees.json", '{"pool": {"size": 50}}');
   git(first.path, "commit", "-qam", "raise");
-  assert.throws(() => giveBack(f.main, "1", f.options), (e) => e instanceof PoolError && /pushed nowhere/.test(e.message));
+  assert.throws(() => giveBack(f.main, held(f, 1), f.options), (e) => e instanceof PoolError && /pushed nowhere/.test(e.message));
   git(first.path, "push", "-q", "origin", "feat/x");
   assert.equal(poolOf(f.main, "origin/main").size, 2);
   // Meanwhile the server moves, the number with it, unknown to this clone.
   const moved = elsewhere(f, (other) => { write(other, "src/new.js", "1\n"); write(other, ".castalie/worktrees.json", '{"pool": {"size": 3}}'); });
 
-  assert.equal(giveBack(first.path, undefined, f.options).n, 1);
+  assert.equal(giveBack(first.path, first.number, f.options).n, 1);
   const again = take(f.main, f.options);
   assert.equal(again.n, 1, "the copy given back, not a second one");
   assert.equal(again.size, 3, "the number the server declares now");
@@ -143,7 +145,7 @@ test("a copy with a modified file, a new file, or a commit pushed nowhere is nei
   assert.equal(git(f.slot(3), "rev-parse", "HEAD"), sha);
   for (const n of ["1", "2", "3"]) assert.throws(() => giveBack(f.main, n, f.options), /stays as it is/);
   // Whoever finishes the work takes the copy as it is.
-  const back = resume(f.main, "1", { ...f.options, label: "finish" });
+  const back = resume(f.main, held(f, 1), { ...f.options, label: "finish" });
   assert.equal(back.holds, "1 file not committed");
   assert.equal(readFileSync(join(f.slot(1), "src", "app.js"), "utf8"), "changed\n");
   assert.match(stateOf(f, 1).why, /« finish »/);
@@ -181,7 +183,7 @@ test("an ignored file the default branch now tracks is never overwritten", () =>
   write(f.slot(1), "bin/plan.md", "MY WORK\n");
   elsewhere(f, (other) => write(other, "bin/plan.md", "theirs\n"));
   git(f.main, "fetch", "-q");
-  assert.throws(() => giveBack(f.main, "1", f.options), /stays as it is/);
+  assert.throws(() => giveBack(f.main, held(f, 1), f.options), /stays as it is/);
   assert.equal(readFileSync(join(f.slot(1), "bin", "plan.md"), "utf8"), "MY WORK\n");
   orphan(f, 1);
   assert.equal(take(f.main, f.options).n, 2, "git refuses copy 1, the next one is given");
@@ -244,7 +246,7 @@ test("a default branch of another name is asked of the server, and a name that r
   // A server whose HEAD names no branch: the name known here serves, and the branch is still brought up to date.
   const moved = elsewhere(f, (other) => { git(other, "checkout", "-q", "develop"); write(other, ".gitattributes", "crlf.txt text eol=lf\n"); write(other, "src/b.js", "b\n"); }, "develop");
   git(join(f.base, "remote.git"), "symbolic-ref", "HEAD", "refs/heads/nowhere");
-  giveBack(f.main, "1", f.options);
+  giveBack(f.main, held(f, 1), f.options);
   assert.equal(git(f.slot(1), "rev-parse", "HEAD"), moved);
   git(f.main, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/--upload-pack=x");
   assert.equal(defaultRemoteBranch(f.main), null);
@@ -259,7 +261,7 @@ test("work merged by squash, its branch deleted on the server, comes back free w
   git(f.slot(1), "commit", "-qm", "x");
   git(f.slot(1), "push", "-q", "origin", "feat/x");
   const merged = elsewhere(f, (other) => { write(other, "src/x.js", "x\n"); git(other, "push", "-q", "origin", "--delete", "feat/x"); });
-  giveBack(f.main, "1", f.options);
+  giveBack(f.main, held(f, 1), f.options);
   assert.equal(git(f.slot(1), "rev-parse", "HEAD"), merged);
   // A copy on its way back is nobody's to take, even when the session that held it is gone.
   const file = join(f.main, ".git", "cs-worktree-pool.json");
@@ -277,14 +279,14 @@ test("work merged by squash, its branch deleted on the server, comes back free w
   git(got.path, "commit", "-qam", "y");
   git(got.path, "push", "-q", "origin", "feat/y");
   write(got.path, "reports/r.txt", "r\n");
-  assert.throws(() => giveBack(f.main, "1", f.options), /shows 1 file of its own/);
+  assert.throws(() => giveBack(f.main, held(f, 1), f.options), /shows 1 file of its own/);
   assert.equal(git(got.path, "rev-parse", "--abbrev-ref", "HEAD"), "feat/y", "left where it was");
   // An edit hidden from git is work too.
   rmSync(join(got.path, "reports"), { recursive: true });
   git(got.path, "update-index", "--skip-worktree", "src/app.js");
   assert.equal(hiddenEdit(got.path), null);
   write(got.path, "src/app.js", "local\n");
-  assert.throws(() => giveBack(f.main, "1", f.options), /hidden from git in src\/app.js/);
+  assert.throws(() => giveBack(f.main, held(f, 1), f.options), /hidden from git in src\/app.js/);
 });
 
 test("a copy with a submodule follows it, and comes back free", () => {
@@ -304,9 +306,63 @@ test("a copy with a submodule follows it, and comes back free", () => {
   sub(join(f.main, "lib"), "pull", "-q", "origin", "main");
   git(f.main, "commit", "-qam", "lib moves");
   git(f.main, "push", "-q", "origin", "main");
-  giveBack(f.main, "1", f.options);
+  giveBack(f.main, held(f, 1), f.options);
   assert.equal(stateOf(f, 1).state, "free");
   assert.equal(git(join(f.slot(1), "lib"), "rev-parse", "HEAD"), git(lib, "rev-parse", "HEAD"));
+});
+
+test("an agent never gives back, nor resumes, the copy another agent of its session has taken since", () => {
+  const f = fixture();
+  const first = take(f.main, { ...f.options, label: "agent A" });
+  assert.match(first.number, /^1-[a-z0-9]{4}$/);
+  giveBack(f.main, first.number, f.options);
+  assert.throws(() => giveBack(f.main, first.number, f.options), /nobody holds copy 1 any more/);
+  const second = take(f.main, { ...f.options, label: "agent A" });   // the same copy, the same words: another hand-out
+  assert.equal(second.n, 1);
+  git(second.path, "checkout", "-q", "-b", "feat/b");
+  for (const target of [first.number, "1", second.path, first.number.toUpperCase()]) {
+    assert.throws(() => giveBack(f.main, target, f.options), /held for « agent A »/, target);
+    assert.throws(() => resume(f.main, target, f.options), /held for « agent A »/, target);
+  }
+  assert.equal(git(second.path, "rev-parse", "--abbrev-ref", "HEAD"), "feat/b");
+  assert.equal(stateOf(f, 1).number, second.number, "`pool` shows it, for whoever lost it");
+  assert.throws(() => giveBack(f.main, first.number, f.options), (e) => /leave the copy alone/.test(e.message) && !e.message.includes(second.number) && !/pool/.test(e.message));
+  assert.throws(() => giveBack(f.slot(1), "1-K3", f.options), /is not a number/, "a mistyped number is never read as a folder");
+  // The list a refused `take` prints never hands out the others' numbers.
+  take(f.main, f.options);
+  const said = [];
+  runPool("take", ["--repo", f.main], { ...f.options, warn: (l) => said.push(l) });
+  assert.match(said.join(), /« agent A »/);
+  assert.ok(!said.join().includes(second.number));
+  // Nor does a copy taken before numbers existed open to somebody's old one.
+  const file = join(f.main, ".git", "cs-worktree-pool.json");
+  const register = readRegister(f.main);
+  const { key, ...older } = register.slots[1];
+  writeFileSync(file, JSON.stringify({ ...register, slots: { 1: older } }));
+  assert.throws(() => giveBack(f.main, first.number, f.options), /is not what copy 1 is held under now/);
+  writeFileSync(file, JSON.stringify(register));
+  giveBack(f.main, second.number, f.options);
+  // Once its session ended, the number alone is enough.
+  take(f.main, f.options);
+  orphan(f, 1);
+  giveBack(f.main, "1", f.options);
+  assert.equal(stateOf(f, 1).state, "free");
+});
+
+test("the reminder after a merge names the copy's number only to the session that was given it", () => {
+  const f = fixture();
+  const got = take(f.main, f.options);
+  git(got.path, "checkout", "-q", "-b", "feat/x");
+  const remind = (session, text) => {
+    const transcript = join(f.base, `${session}.jsonl`);
+    writeFileSync(transcript, text);
+    return spawnSync(process.execPath, [join(HERE, "..", "hooks", "slot-given-back.mjs")], { input: JSON.stringify({ session_id: session, transcript_path: transcript, cwd: got.path }), encoding: "utf8", env: { ...process.env, HOME: f.base, USERPROFILE: f.base } }).stdout;
+  };
+  assert.equal(remind("other", "1-zzzz gh pr merge 1"), "");
+  assert.equal(remind("orchestrator", `gh pr merge 1 ${got.number}`), "", "taken after the merge, for one of its agents");
+  assert.match(remind("mine", `${got.number} gh pr merge 1`), new RegExp(`give-back ${got.number}`));
+  orphan(f, 1);
+  assert.match(remind("next", "gh pr merge 1"), /give-back 1`/);
 });
 
 test("the caller: the session that runs the command, a terminal, or nobody that can be watched", () => {
@@ -475,6 +531,14 @@ test("a worktree add is read in the command, never in a text that mentions one",
   // Where only the shell knows the folder the command runs in, nothing is judged.
   assert.deepEqual(paths('cd "$(mktemp -d)" && git init && git worktree add ../x'), []);
   assert.deepEqual(paths('git -C "$SOMEWHERE" worktree add ../x'), []);
+  process.env.CS_TEST_REPO = cwd;
+  assert.deepEqual(paths('git -C "$CS_TEST_REPO" worktree add ../x'), ["x"], "a variable of the session is known here too");
+  assert.deepEqual(paths('for CS_TEST_REPO in a b; do git -C "$CS_TEST_REPO" worktree add ../x; done'), []);
+  assert.deepEqual(paths('read -p "where " OTHER CS_TEST_REPO; git -C "$CS_TEST_REPO" worktree add ../x'), []);
+  assert.deepEqual(paths("$Env:CS_TEST_REPO = (Get-Item a).FullName\ngit -C $env:CS_TEST_REPO worktree add ../x", { powershell: true }), []);
+  assert.deepEqual(paths("git -C $CS_TEST_REPO worktree add ../x", { powershell: true }), []);
+  assert.deepEqual(paths("git -C $env:CS_TEST_REPO worktree add ../x", { powershell: true }), ["x"]);
+  delete process.env.CS_TEST_REPO;
   assert.deepEqual(paths("cd //server/share && git worktree add x"), []);
   assert.deepEqual(paths('S=../app-wt2; git worktree add --detach "$S"'), ["app-wt2"]);
   assert.deepEqual(paths("$s = '../app-wt2'\ngit worktree add --detach $s", { powershell: true }), ["app-wt2"]);

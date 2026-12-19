@@ -77,6 +77,24 @@ const declared = git(cwd, ["symbolic-ref", "--short", "refs/remotes/origin/HEAD"
 const defaults = declared ? [declared] : ["main", "master"];
 if (defaults.includes(branch)) { quit(); }
 
+// In a repository that declares a pool, the copy is also held in its register: one command does it all.
+// The copy merged from is the one held BEFORE the merge: a number this session reads only after it is
+// another hand-out, its own agent's maybe, and then there is nothing to ask. A holder that ended asks no number.
+let poolCommand = "";
+try {
+  const { declaredPool, isAlive, knownConfigDirs, liveSessions, mainCheckoutOf } = await import("../bin/worktree-sweep.mjs");
+  const { command, handOut, holderAlive, readRegister } = await import("../bin/worktree-pool.mjs");
+  const { slotNumber } = await import("../bin/worktree-settings.mjs");
+  const main = mainCheckoutOf(cwd);
+  const pool = main && declaredPool(main);
+  const n = pool?.size ? slotNumber(main, pool, git(cwd, ["rev-parse", "--show-toplevel"]) || cwd) : null;
+  const entry = n ? readRegister(main).slots[n] : null;
+  const holds = !!entry && holderAlive(entry, liveSessions(knownConfigDirs()), isAlive);
+  const merged = Math.max(transcript.lastIndexOf("gh pr merge"), transcript.lastIndexOf("glab mr merge"));
+  if (holds && entry.key && !transcript.slice(0, Math.max(0, merged)).includes(handOut(n, entry))) quit();
+  if (n) poolCommand = command(`give-back ${holds ? handOut(n, entry) : n}`);
+} catch { /* the plain gesture is said */ }
+
 // Down BEFORE the refusal: a session that judges this wrong must be able to stop by stopping again.
 try {
   mkdirSync(STAMPS, { recursive: true });
@@ -84,18 +102,6 @@ try {
 } catch {
   quit();   // cannot promise to ask only once, so do not ask at all
 }
-
-// In a repository that declares a pool, the copy is also held in its register: one command does it all.
-let poolCommand = "";
-try {
-  const { declaredPool, mainCheckoutOf } = await import("../bin/worktree-sweep.mjs");
-  const { command } = await import("../bin/worktree-pool.mjs");
-  const { slotNumber } = await import("../bin/worktree-settings.mjs");
-  const main = mainCheckoutOf(cwd);
-  const pool = main && declaredPool(main);
-  const n = pool?.size ? slotNumber(main, pool, git(cwd, ["rev-parse", "--show-toplevel"]) || cwd) : null;
-  if (n) poolCommand = command(`give-back ${n}`);
-} catch { /* the plain gesture is said */ }
 
 process.stdout.write(JSON.stringify({
   hookSpecificOutput: {

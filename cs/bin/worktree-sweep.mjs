@@ -1095,8 +1095,12 @@ const HELP = `cs worktrees — the working copies agents leave behind, given bac
                                             with who holds what
                                             --wait <minutes>: for one to come free. --resume <n>:
                                             that copy as it was left, work included
-  cs worktrees give-back [<number or path>] returns it (default: the copy you stand in); refused while
-                                            it holds a change not committed or a commit not pushed
+  cs worktrees give-back [<number or path>] returns it; refused while
+                                            it holds a change not committed or a commit not pushed.
+                                            A held copy is named by the full number take printed,
+                                            3-k3f9: an agent never gives another's back. A plain
+                                            number, a path, or nothing (the copy you stand in) serve
+                                            a copy no live session holds
   cs worktrees pool      [--json]           every copy of the pool, and the ones outside it
   cs worktrees sparse    [--repo <dir>] [--write]
                                             worktree.sparsePaths computed from agentCheckoutExclude

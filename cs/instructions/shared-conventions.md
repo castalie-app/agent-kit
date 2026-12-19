@@ -278,9 +278,10 @@ in the wrong workspace. A tab is always opened through the project's own launche
 
 **A repository that fixes how many working copies it keeps hands them out by command**
 (`pool` in `.castalie/worktrees.json`): `cs worktrees take --for "<what for>"` gives a free one, up to
-date, held by your session; `cs worktrees give-back <number>` returns it once its work is pushed, a
+date, held by your session; `cs worktrees give-back <number>`, the full number it printed (`3-k3f9`), returns it once its work is pushed, a
 sub-agent's included: there you give it back, nothing else does before your session ends. All taken:
-the answer says who holds what; give back one whose work is pushed, or wait with `--wait <minutes>`.
+the answer says who holds what; give back one you took whose work is pushed, never another agent's,
+or wait with `--wait <minutes>`.
 Never `git worktree add`, never an agent's own isolation there. (`cs` is
 `node "<plugin folder>/bin/cs.mjs"`.)
 

@@ -49,13 +49,13 @@ export function simpleCommands(command, powershell = false) {
 }
 
 /**
- * A folder as the shell spelled it, for Node: `~`, a variable the same command set, Git Bash's `/d/…`
+ * A folder as the shell spelled it, for Node: `~`, a variable the same command or the session set, Git Bash's `/d/…`
  * on Windows. Null when only the shell knows it, and for a network folder: the hook reads a command
  * nobody has approved yet, and looking at the folder would already open a connection to its server.
  */
 function folder(word, dir, variables, platform) {
   if (word === undefined) return null;
-  let path = word.replace(/\$(?:env:)?(?:\{(\w+)\}|(\w+))/g, (all, a, b) => variables.get(a ?? b) ?? all).replace(/^~(?=$|[\\/])/, () => homedir());
+  let path = word.replace(/\$(env:)?(?:\{(\w+)\}|(\w+))/gi, (all, env, a, b) => variables.get(a ?? b) ?? variables.session(a ?? b, env) ?? all).replace(/^~(?=$|[\\/])/, () => homedir());
   if (/[$`*?]/.test(path)) return null;
   if (/^[\\/]{2}/.test(path) && !/^[\\/]{2}/.test(dir || "")) return null;
   if (platform === "win32") path = path.replace(/^\/([a-zA-Z])(?=$|\/)/, "$1:/");
@@ -74,9 +74,18 @@ export function worktreeAdds(command, cwd, { powershell = false, platform = proc
   const found = [];
   const stack = [];
   const variables = new Map([["HOME", homedir()], ["USERPROFILE", homedir()], ["PWD", cwd]]);
+  // The session's own variables, unless the command gives the name a value this reading cannot know.
+  // Names are compared without their case: at worst one more command is not judged.
+  const assigned = new Set();
+  for (const m of String(command).matchAll(/\b(?:for|foreach|read|declare|local|typeset|mapfile|readarray)\b([^;&|\n]*)/gi)) {
+    for (const word of m[1].match(/\w+/g) || []) assigned.add(word.toLowerCase());
+  }
+  for (const m of String(command).matchAll(/\$(?:env:)?(\w+)\s*=(?!=)/gi)) assigned.add(m[1].toLowerCase());
+  // Two shells, two spellings: `$NAME` in Bash, in its exact case, `$env:NAME` alone in PowerShell.
+  variables.session = (name, env) => (!assigned.has(name.toLowerCase()) && (powershell ? !!env : !env && Object.keys(process.env).includes(name)) ? process.env[name] : undefined);
   let dir = cwd;   // null once a `cd` went where only the shell knows: what follows is not judged
   for (const all of simpleCommands(command, powershell)) {
-    const set = powershell ? (all[1] === "=" && all.length === 3 && /^\$(?:env:)?(\w+)$/.exec(all[0])) : null;
+    const set = powershell ? (all[1] === "=" && all.length === 3 && /^\$(?:env:)?(\w+)$/i.exec(all[0])) : null;
     if (set) { variables.set(set[1], all[2]); continue; }
     if (all.every((w, i) => /^[A-Za-z_]\w*=/.test(w) || (i === 0 && w === "export"))) {
       for (const w of all) if (w.includes("=")) variables.set(w.slice(0, w.indexOf("=")), w.slice(w.indexOf("=") + 1));
