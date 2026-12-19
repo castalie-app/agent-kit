@@ -156,7 +156,8 @@ export function worktreeAdds(command, cwd, { powershell = false, platform = proc
     if (/^(?:popd|Pop-Location)$/i.test(words[0])) { dir = stack.pop() ?? null; variables.at(dir); continue; }
     if (/^(?:cd|pushd|chdir|sl|Set-Location|Push-Location)$/i.test(words[0])) {
       if (/^pu/i.test(words[0])) stack.push(dir);
-      dir = folder(words.slice(1).find((w) => !w.startsWith("-")) ?? "~", dir, variables, platform);
+      // Alone, it goes home in Bash; in PowerShell it was cut from the parenthesis that names the folder.
+      dir = folder(words.slice(1).find((w) => !w.startsWith("-")) ?? (powershell ? undefined : "~"), dir, variables, platform);
       variables.at(dir);
       continue;
     }

@@ -386,11 +386,18 @@ const entryOf = (register, n) => JSON.stringify([register.slots[n] ?? null, regi
  */
 function reserve(base, options, refused, entry) {
   const { main, pool } = base;
-  const seen = new Map();
+  // Each copy with what the register said of it WHEN it was judged: compared with a later reading, a copy
+  // somebody took in between would still look free.
+  const seen = new Map(), judged = new Map();
   for (;;) {
     const context = { ...contextOf(main, pool, { ...options, defaultBranch: base.defaultBranch, network: false }), liveRefs: base.liveRefs, register: readRegister(main) };
     const pick = (wanted) => [...seen.values()].find((s) => s.state === wanted && !refused.has(s.n));
-    for (let n = 1; n <= pool.size && !pick("free"); n++) if (!seen.has(n)) seen.set(n, inspect(n, context));
+    for (const [n, entry] of judged) if (entry !== entryOf(context.register, n)) { seen.delete(n); judged.delete(n); }
+    for (let n = 1; n <= pool.size && !pick("free"); n++) {
+      if (seen.has(n)) continue;
+      seen.set(n, inspect(n, context));
+      judged.set(n, entryOf(context.register, n));
+    }
     // Creating one more on a full disk leaves nobody room to work.
     const disk = diskOf(dirname(main));
     const room = !disk || disk.free >= (options.minFreeBytes ?? MIN_FREE_BYTES);
@@ -402,8 +409,9 @@ function reserve(base, options, refused, entry) {
       });
       return { states: full };
     }
+    options.beforeReserving?.(slot);   // a test takes copies here, between the choice and the lock
     const reserved = withRegister(main, (register) => {
-      const moved = entryOf(register, slot.n) !== entryOf(context.register, slot.n)
+      const moved = entryOf(register, slot.n) !== judged.get(slot.n)
         || existsSync(slot.path) !== slot.onDisk
         || (slot.onDisk && (gitActivity(slot.path) !== slot.activity || sessionOpenIn(slot.path, liveSessions(context.configDirs, context.alive))));
       if (moved) return false;

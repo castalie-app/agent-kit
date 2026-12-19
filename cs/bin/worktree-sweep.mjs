@@ -59,7 +59,7 @@
 //   cs worktrees uninstall
 
 import { execFileSync, spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   appendFileSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync,
   statSync, writeFileSync,
@@ -708,34 +708,42 @@ function emptyTrash(trash) {
 /**
  * A lock file created exclusively, taken over only when its holder is dead — or older than `staleMs`,
  * for a pid reused by another process. Returns `{ held(), release() }`, or null while another holds it.
+ *
+ * THE TAKE-OVER HAS A LOCK OF ITS OWN. An abandoned file is deleted by one process at a time, which reads
+ * it again first: without that, a file released and taken anew between two readings was moved from under its
+ * live holder, and two processes held the lock at once (19 December 2026, two takers given one copy).
  */
 export function takeFileLock(file, staleMs) {
   mkdirSync(dirname(file), { recursive: true });
-  const body = JSON.stringify({ pid: process.pid, at: new Date().toISOString() });
-  const held = () => { try { return readFileSync(file, "utf8") === body; } catch { return false; } };
-  for (let attempt = 0; attempt < 2; attempt++) {
-    try {
-      writeFileSync(file, body, { encoding: "utf8", flag: "wx" });
-      return { held, release: () => { if (held()) rmSync(file, { force: true }); } };
-    } catch (error) {
-      if (error.code !== "EEXIST") return null;
-      const { pid, at } = readJson(file, {});
-      // Empty for the instant between its creation and its content: held by whoever is writing it.
-      if (!pid && Date.now() - mtime(file) < 10_000) return null;
-      if (pid && isAlive(Number(pid)) && Date.now() - Date.parse(at || 0) < staleMs) return null;
-      // A dead holder's file, taken over once: renamed aside and compared with what was read, so of two
-      // takers at the same instant the second puts back the first one's fresh file.
-      const aside = `${file}.${process.pid}`;
-      try { renameSync(file, aside); } catch { return null; }
-      const moved = readJson(aside, {});
-      if (moved.pid !== pid || moved.at !== at) {
-        try { renameSync(aside, file); } catch { /* the other taker's release removes nothing of ours */ }
-        return null;
-      }
-      rmSync(aside, { force: true });
-    }
+  const body = JSON.stringify({ pid: process.pid, at: new Date().toISOString(), id: randomUUID() });
+  const read = () => { try { return readFileSync(file, "utf8"); } catch { return null; } };
+  const held = () => read() === body;
+  const create = (path, text) => { try { writeFileSync(path, text, { encoding: "utf8", flag: "wx" }); return true; } catch { return false; } };
+  const lock = { held, release: () => { if (held()) rmSync(file, { force: true, maxRetries: 5 }); } };
+  if (create(file, body)) return lock;
+
+  const abandoned = (text) => {
+    if (text === null) return false;   // released in the meantime: nothing to take over, the next try creates it
+    let holder = {};
+    try { holder = JSON.parse(text); } catch { /* being written, or cut short */ }
+    if (!holder.pid) { const at = mtime(file); return at > 0 && Date.now() - at > 10_000; }
+    return !isAlive(Number(holder.pid)) || Date.now() - Date.parse(holder.at || 0) >= staleMs;
+  };
+  const seen = read();
+  if (!abandoned(seen)) return null;
+  const turn = `${file}.takeover`;
+  if (!create(turn, body)) {
+    // Left by a process killed in the instant it lasts.
+    const at = mtime(turn);
+    if (at > 0 && Date.now() - at > 60_000) rmSync(turn, { force: true });
+    return null;
   }
-  return null;
+  try {
+    // Only whoever has the turn deletes an abandoned file, and its holder is gone: what is read here stays.
+    if (read() !== seen) return null;
+    rmSync(file, { force: true, maxRetries: 5 });
+    return create(file, body) ? lock : null;
+  } finally { rmSync(turn, { force: true, maxRetries: 5 }); }
 }
 
 /** One pass per repository at a time. */
