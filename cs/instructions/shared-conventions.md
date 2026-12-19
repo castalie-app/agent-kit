@@ -242,7 +242,13 @@ not assumed**: while one runs, a recurring check (every twenty minutes) looks fo
 relaunches an agent that went idle without finishing, and deletes itself once none is left. A
 sub-agent never waits on a background task or a monitor of its own — nothing reliably wakes it: it
 runs its commands in the foreground. A tab or a window the person has to watch hands the follow-up
-to them: open one only when they ask for it. A tab is always opened through the project's own launcher, with the project's colours and profile, never by a bare terminal command (`wt new-tab`, `start`); a project without a launcher opens it in the terminal profile the person uses, never a colourless default and never with `NO_COLOR` set.
+to them: open one only when they ask for it.
+
+**A session works only on the project it was opened in, the one whose workspace its tools reach:
+another project's work (code, tickets, specs, agents) is never done from it, nor by its
+sub-agents.** It opens a session in that project, unasked, and hands over, the handover passed as that
+session's starting prompt, never as a message it may not read: its own tools would file that work
+in the wrong workspace. A tab is always opened through the project's own launcher, with the project's colours and profile, never by a bare terminal command (`wt new-tab`, `start`); a project without a launcher opens it in the terminal profile the person uses, never a colourless default and never with `NO_COLOR` set.
 
 **One build at a time, run by the session that delegates.** A sub-agent writes, reviews, commits
 and pushes. It never compiles, never runs a test suite or a gate, never releases or publishes,
