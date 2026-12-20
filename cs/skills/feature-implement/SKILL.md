@@ -16,6 +16,15 @@ release commands — no one is asked for an authorisation to merge or deploy.
 - `<specId>` — required.
 - `--continue` — internal flag injected by the watchdog cron on resume. Never type it by hand.
 
+## Played for an orchestrator
+
+When a session hands you one or more phases of a spec it holds, you play this skill **delegated**:
+no `feature_spec_pick` (the orchestrator leads the spec), no watchdog cron, no `ship`, no pull
+request, no `feature_spec_complete`. Code the phases you were given, case by case, with their
+tests and coverage cells, commit, push your branch, and hand back its head and the tests to run.
+The orchestrator builds once, runs `ship` once over the complete diff, and closes the spec
+(`shared-conventions.md` § Work you hand off).
+
 ## Operating model
 
 The developer typed the command, then walks away and comes back to a released change. After the spec is loaded,

@@ -289,9 +289,9 @@ Never `git worktree add`, never an agent's own isolation there. (`cs` is
 **Delegated work stops at the pushed branch.** An agent implementing for an orchestrator commits,
 pushes its branch and hands back; it never opens, queues or merges the pull request, whatever the
 skill it plays says. The orchestrator runs the review panel (`review-lenses.md`) once, over the
-complete diff, has every finding fixed in one go, then delivers through the host's own path: the
-review and its fixes leave in the same delivery, with no second generation of agents and no extra
-lap through the gate.
+complete diff, has every finding fixed in one go (itself, or by the agent that wrote the code,
+continued, never a new one), then delivers through the host's own path: the review and its fixes
+leave in the same delivery, with no second generation of agents and no extra lap through the gate.
 
 **A brief for an agent that writes code names the `/cs:*` skill it plays**: `feature-implement`
 for a spec, `bug-fix` for a defect. The skill carries the practices; a hand-written brief

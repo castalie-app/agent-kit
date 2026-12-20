@@ -70,6 +70,14 @@ lives where they put it, not in the root file.
 **Nothing names you, or there is no such line: say nothing and carry on.** The whole step is
 invisible to a team that never wrote one.
 
+## Played for an orchestrator
+
+A session that hands you a defect it holds has you play this skill **delegated**: reproduce, find
+the cause, fix it with its test, commit, push your branch, and hand back its head, the cause and
+the tests to run. No pull request, no `ship`, no merge, no release, no ticket closed: the
+orchestrator runs `ship` once over the complete diff and closes the ticket
+(`shared-conventions.md` § Work you hand off).
+
 ## The order, and it does not bend
 
 ### 1. Reproduce, before you understand anything

@@ -40,3 +40,10 @@ test("the common file routes every code to a skill", () => {
     assert.match(text, new RegExp(`/cs:${skill}`));
   }
 });
+
+test("the session's injected context carries the table, even without the import", async () => {
+  const { conventionsOutput } = await import("../hooks/shared-conventions.mjs");
+  const context = JSON.parse(conventionsOutput()).hookSpecificOutput.additionalContext;
+  assert.match(context, /## Which work goes to which skill/);
+  assert.match(context, /\/cs:feature-implement/);
+});
