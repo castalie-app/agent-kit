@@ -306,6 +306,11 @@ the tests to run. Once the branches are in, the delegating session assembles the
 once, sends each failure back to the agent that wrote it, then merges and releases. It waits for
 all of them; one that is late goes with the next batch.
 
+**When the spec an agent codes changes, the orchestrator never sends it an addendum.** It stops the
+agent, has it re-read the whole spec as it now stands, and has it hand back where its work departs
+from it before it resumes. An addendum stacked on a brief the agent already holds leaves it coding
+both versions.
+
 **What a spec or a ticket asks, under two days of work, leaves in one pull request**: its phases,
 batches and touch-ups are commits on it, never pull requests of their own. No agent spawns a
 reviewer agent of its own: the review is the panel's, run once, at the effort the risk computes.

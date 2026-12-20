@@ -14,7 +14,7 @@ and metadata are written to Castalie.
 ## Arguments
 
 - `create --feature <briefId>` — create a new spec under a brief.
-- `edit <specId>` — amend an existing spec.
+- `edit <specId>` — amend an existing spec (§ Editing: a changed choice is rewritten everywhere).
 
 ## Model
 
@@ -121,6 +121,20 @@ synced by the CLI.
    **nothing found is not a pass** — retry once, then read it yourself against that list. An author
    re-reading their own spec reads what they meant to write, which is why the gaps survive to the
    implementer, who fills them alone and unattended.
+
+## Editing: a changed choice is rewritten everywhere
+
+**A decision that changes a choice rewrites every field the choice touches, never only the one or
+two it names**: the title, the executive summary, the problem, the solution, each phase with its
+goal, its plan and its validation criterion, the risks, the acceptance tests and the follow-up
+checks. The former idea is removed wherever it appears; nothing keeps it "for the record". A spec
+amended field by field through several decisions ends up saying both versions (one layer here, two
+there; a guard cited after it was withdrawn), and the agents that read it code both.
+
+Then **a fresh reviewer** (a sub-agent with no part in the edit) is given the decision and the whole
+spec, re-read from Castalie, and told to find every trace of the former version and every field the
+decision contradicts. Each one it finds is rewritten, and it reads again until it finds none.
+Agents already coding the spec are then handled as `shared-conventions.md` § Work you hand off says.
 
 ## Showing, not only telling
 
