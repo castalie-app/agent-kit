@@ -108,6 +108,8 @@ The block itself:
 - <situation, dans les mots d'un développeur> → `<la skill>`
 - <situation> → `<la skill>`
 
+@~/.claude/castalie/CLAUDE-commun.md
+
 <!-- castalie:instructions bug-fix feature-implement --> `<leur fichier de règles locales>` — <ce qu'il contient, en cinq mots>
 
 <le cadrage précède le code et n'écrit rien : le pourquoi, puis le comment>
@@ -165,7 +167,18 @@ in it belong to whoever wrote them:
    measure of success → the brief skill, then the spec skill, then the implementation skill.
    Coding an existing spec → the implementation skill. Cover the cases a developer actually meets,
    in the words they would use — *"ça marche pas"*, *"ça déborde"*, *"régression"* are bug reports
-   and must be named as such, or the routing misses the most common entry of all.
+   and must be named as such, or the routing misses the most common entry of all. **The kit's
+   own table is never copied here**: the block carries the one line
+   `@~/.claude/castalie/CLAUDE-commun.md`, the same in every project and every kit version. The
+   kit's session-start hook keeps that file current from `instructions/common-claude-md.md`: which
+   work goes to which skill, and that all code goes through one of them, a delegated agent's
+   included. An orchestrator that writes a sub-agent's brief by hand (« code, push, say pushed »)
+   skips every practice the skills carry, and `ship`'s panel never fires. Without the kit installed
+   the file is absent, and Claude Code skips the import without an error. Claude Code loads an
+   import from outside the repository only once a person approved the project's external imports
+   (a dialog at the first interactive session); until then it skips it in silence, and the kit's
+   session-start hook hands the same table to the session anyway. The pull-request body says so in
+   one sentence.
 3. **Framing precedes code and writes none.** The why before the how, and neither of them touches
    a file.
 4. **The moment the check fires**, and it is the sentence everything else rests on:
@@ -216,6 +229,14 @@ Three ways to get it wrong, and each costs something different:
 The contract the skills follow is `${CLAUDE_PLUGIN_ROOT}/instructions/host-instructions.md`, and a
 block written before this line existed keeps working untouched: no line simply means no file, which
 is what every one of them already says.
+
+#### What already says the kit's rules, flagged
+
+Once the block is written, read the rest of the root instruction file against the kit's shared
+conventions and the routing above. **Every line outside the block that repeats a kit rule, or
+contradicts it, is listed in the pull-request body**, quoted with its line number and the kit rule
+it doubles or contradicts, never edited: the file is the team's. A copy goes stale the day the kit
+moves; a contradiction wins in whichever session reads it last. Nothing found → no list.
 
 If the file does not exist, propose one — and then it is a doctrine, not a Castalie section: cover
 the stack, how to build and test, the conventions read from their history, and above all the
@@ -359,10 +380,11 @@ git commit                             # message dans leur langue et leur style
 gh pr create --base <leur branche par défaut>
 ```
 
-The pull-request body says five things and stops: what this adds, what it deliberately does not
+The pull-request body says six things and stops: what this adds, what it deliberately does not
 touch, which collisions were found and how each was handled, **which facts came back
-`non constaté` and therefore appear as holes in the delivery skills**, and what to do to try it
-— one sentence, one command.
+`non constaté` and therefore appear as holes in the delivery skills**, the lines of their
+instruction file that double or contradict the kit (§ What already says the kit's rules,
+flagged), and what to do to try it — one sentence, one command.
 
 The holes go in the body on purpose. A reviewer who finds them there reads them as questions
 addressed to them, which is what they are; a reviewer who discovers them inside a skill three

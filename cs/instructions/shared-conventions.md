@@ -286,12 +286,29 @@ or wait with `--wait <minutes>`.
 Never `git worktree add`, never an agent's own isolation there. (`cs` is
 `node "<plugin folder>/bin/cs.mjs"`.)
 
-**One build at a time, run by the session that delegates.** A sub-agent writes, reviews, commits
-and pushes. It never compiles, never runs a test suite or a gate, never releases or publishes,
+**Delegated work stops at the pushed branch.** An agent implementing for an orchestrator commits,
+pushes its branch and hands back; it never opens, queues or merges the pull request, whatever the
+skill it plays says. The orchestrator runs the review panel (`review-lenses.md`) once, over the
+complete diff, has every finding fixed in one go (itself, or by the agent that wrote the code,
+continued, never a new one), then delivers through the host's own path: the review and its fixes
+leave in the same delivery, with no second generation of agents and no extra lap through the gate.
+
+**A brief for an agent that writes code names the `/cs:*` skill it plays**: `feature-implement`
+for a spec, `bug-fix` for a defect. The skill carries the practices; a hand-written brief
+(« code, push, say pushed ») carries none of them. Never a code brief without a skill. Which work
+goes to which skill is the kit's common CLAUDE.md, kept at `~/.claude/castalie/CLAUDE-commun.md`
+by the session-start hook and imported by a project's `CLAUDE.md` with that one `@` line.
+
+**One build at a time, run by the session that delegates.** A sub-agent writes, commits and
+pushes. It never compiles, never runs a test suite or a gate, never releases or publishes,
 whatever the skill it plays says: it stops before that step and hands back its branch, its head and
 the tests to run. Once the branches are in, the delegating session assembles them, builds and tests
 once, sends each failure back to the agent that wrote it, then merges and releases. It waits for
 all of them; one that is late goes with the next batch.
+
+**What a spec or a ticket asks, under two days of work, leaves in one pull request**: its phases,
+batches and touch-ups are commits on it, never pull requests of their own. No agent spawns a
+reviewer agent of its own: the review is the panel's, run once, at the effort the risk computes.
 
 **An LLM judge runs as an agentic batch on the subscription, never as a traditional batch.** A
 bench's judge or reference, a judge of production answers, a merge gate that judges, labelling, a

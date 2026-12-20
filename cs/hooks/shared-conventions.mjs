@@ -20,6 +20,18 @@ import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const source = join(here, "..", "instructions", "shared-conventions.md");
+// The common CLAUDE.md (which work goes to which skill) rides along: a project's
+// `@~/.claude/castalie/CLAUDE-commun.md` import loads only once someone approved the project's
+// external imports, and is skipped in silence until then.
+const common = join(here, "..", "instructions", "common-claude-md.md");
+
+function commonSection() {
+  try {
+    const text = readFileSync(common, "utf8").replace(/\r\n/g, "\n");
+    const start = text.indexOf("## Which work goes to which skill");
+    return start >= 0 ? "\n\n" + text.slice(start).trim() : "";
+  } catch { return ""; }
+}
 
 /** What the hook prints, or null when there is nothing to inject. */
 export function conventionsOutput() {
@@ -32,7 +44,8 @@ export function conventionsOutput() {
     const body = text.slice(start, end > start ? end : undefined).trim();
     const context = "The Castalie kit's shared conventions (instructions/shared-conventions.md), "
       + "in force in every session of every project that uses it, inside a skill or not. "
-      + "Shown cut short, as a saved file? Read that file whole before your first reply.\n\n" + body;
+      + "Shown cut short, as a saved file? Read that file whole before your first reply.\n\n" + body
+      + commonSection();
     return JSON.stringify({
       hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: context },
     });
