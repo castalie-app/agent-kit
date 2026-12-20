@@ -265,7 +265,8 @@ names it.** Work tracked only in a pull request has no written cause.
 copy of its own when it writes, reserved under your session in the host's worktree pool when it has
 one, and its result comes back to you; the turn then waits on it by name. **Following is checked,
 not assumed**: while one runs, a recurring check (every twenty minutes) looks for progress and
-relaunches an agent that went idle without finishing, and deletes itself once none is left. A
+relaunches an agent that went idle without finishing, closes one as soon as its result is used, and
+deletes itself once none is left. A
 sub-agent never waits on a background task or a monitor of its own — nothing reliably wakes it: it
 runs its commands in the foreground. A tab or a window the person has to watch hands the follow-up
 to them: open one only when they ask for it.
