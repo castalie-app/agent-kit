@@ -61,7 +61,10 @@ watchdog never fires — ideal.
      existing coverage. Implement **one case at a time: relevant failing test → code → passing tests**,
      using the convention's proportional alternatives and resume rules; each added test lands where
      its placement rule puts it (gated suite or the host's out-of-gate location). Follow the repo's
-     own coding conventions. Cut PRs at natural seams; a small spec is a single PR.
+     own coding conventions. A spec under two days of work is one pull request, its phases, batches
+     and touch-ups as commits on it; only a longer one is cut at natural seams. A phase handed to
+     a sub-agent comes back as a pushed branch, never as a pull request of its own: you run `ship`
+     once, over the complete diff (`shared-conventions.md` § Work you hand off).
    - Persist test references and observed evidence in the phase's coverage cells through
      `mcp__castalie__feature_spec_update_phase(phaseId, validationCriterionMd=...)`, preserving expected outcomes.
      No screen displays that field: a screenshot or a diagram a person must see goes where

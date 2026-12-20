@@ -12,6 +12,11 @@ authorisation to merge or to ship**: the panel and the host's quality gate are t
 
 ## Steps
 
+**Delegated work does not play these steps.** An agent implementing for an orchestrator commits,
+pushes its branch and hands back its head: it opens, queues and merges no pull request, and runs no
+panel. The orchestrator plays `ship` once, over the complete diff of everything it delegated
+(`shared-conventions.md` § Work you hand off).
+
 **Instruction-only changes skip every step below.** When each changed file is Markdown or sits under
 `.claude/`, `.github/instructions/` or `.agents/`, run
 `node ${CLAUDE_PLUGIN_ROOT}/skills/ship/push-instructions.mjs "<commit message>"`: it commits, opens and

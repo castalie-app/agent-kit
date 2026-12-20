@@ -15,6 +15,13 @@ never published, and each round re-reads only what changed since the last one.
 After the build is green, before the PR is marked ready. The orchestrating skill — never the authoring
 context — spawns the reviewers.
 
+**Once per delivery, over the complete diff.** Delegated work stops at the pushed branch: an agent
+implementing for an orchestrator neither opens nor merges the pull request and runs no panel. The
+orchestrator runs the panel once over everything the delivery carries, has every finding fixed in
+one go, re-reads only those fixes, then delivers: the review and its fixes leave together. No agent
+spawns a reviewer of its own beside the panel, and work under two days that a spec or a ticket asks
+for is one pull request, its phases and touch-ups as commits.
+
 ## Effort follows the risk
 
 Chosen once, from the changed files and the changed lines; the highest level any trigger reaches wins,
