@@ -126,6 +126,10 @@ jobs:
       - name: A child claude runs on the subscription, never on a per-call API
         run: node --test cs/bin/subscription-env.test.mjs
 
+      # The common CLAUDE.md lands at one fixed path, rewritten only when it changed.
+      - name: The common CLAUDE.md is copied to its fixed path
+        run: node --test cs/bin/common-claude-md.test.mjs
+
       # The git credential helper: a key goes only to the workspace written beside it, on git's own
       # pipe, and the machine's own helper is never asked for that host. Temporary folders, no network.
       - name: The git credential helper answers git for its own workspace only

@@ -295,7 +295,9 @@ lap through the gate.
 
 **A brief for an agent that writes code names the `/cs:*` skill it plays**: `feature-implement`
 for a spec, `bug-fix` for a defect. The skill carries the practices; a hand-written brief
-(« code, push, say pushed ») carries none of them. Never a code brief without a skill.
+(« code, push, say pushed ») carries none of them. Never a code brief without a skill. Which work
+goes to which skill is the kit's common CLAUDE.md, kept at `~/.claude/castalie/CLAUDE-commun.md`
+by the session-start hook and imported by a project's `CLAUDE.md` with that one `@` line.
 
 **One build at a time, run by the session that delegates.** A sub-agent writes, commits and
 pushes. It never compiles, never runs a test suite or a gate, never releases or publishes,

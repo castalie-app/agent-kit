@@ -13,6 +13,7 @@ import { keepThisSessionsOnly } from "./bg-work.mjs";
 import { conventionsOutput } from "./shared-conventions.mjs";
 import { enableAutoContinue } from "./auto-continue-default.mjs";
 import { quietPowerShell } from "./powershell-quiet.mjs";
+import { syncCommonClaudeMd } from "./common-claude-md.mjs";
 
 let input = "";
 const play = () => {
@@ -20,6 +21,7 @@ const play = () => {
   try { keepThisSessionsOnly(JSON.parse(input)); } catch { /* the row keeps what it had */ }
   try { enableAutoContinue(); } catch { /* the session starts as it would have */ }
   try { quietPowerShell(); } catch { /* likewise */ }
+  try { syncCommonClaudeMd(); } catch { /* a project's import is then skipped */ }
 };
 process.stdin.setEncoding("utf8");
 process.stdin.on("data", (chunk) => { input += chunk; });

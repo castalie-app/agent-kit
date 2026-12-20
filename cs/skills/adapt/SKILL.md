@@ -107,13 +107,8 @@ The block itself:
 
 - <situation, dans les mots d'un développeur> → `<la skill>`
 - <situation> → `<la skill>`
-- une spec écrite, à coder → `/cs:feature-implement`
-- un défaut, une régression, « ça marche pas » → `/cs:bug-fix`
-- un livrable d'un après-midi → `/cs:feature-single-deliverable`
-- une branche prête à livrer → `/cs:ship`
 
-**Tout code passe par une de ces skills, y compris celui d'un agent délégué** : sa consigne nomme
-la skill qu'il joue, il s'arrête à la branche poussée, et l'orchestrateur passe `/cs:ship` une fois.
+@~/.claude/castalie/CLAUDE-commun.md
 
 <!-- castalie:instructions bug-fix feature-implement --> `<leur fichier de règles locales>` — <ce qu'il contient, en cinq mots>
 
@@ -172,11 +167,18 @@ in it belong to whoever wrote them:
    measure of success → the brief skill, then the spec skill, then the implementation skill.
    Coding an existing spec → the implementation skill. Cover the cases a developer actually meets,
    in the words they would use — *"ça marche pas"*, *"ça déborde"*, *"régression"* are bug reports
-   and must be named as such, or the routing misses the most common entry of all. The four kit
-   rows (a spec, a defect, an afternoon's deliverable, a delivery) are always there, followed by
-   the line that **all code goes through one of these skills, a delegated agent's included**: an
-   orchestrator that writes a sub-agent's brief by hand (« code, push, say pushed ») skips every
-   practice the skills carry, and `ship`'s panel never fires.
+   and must be named as such, or the routing misses the most common entry of all. **The kit's
+   own table is never copied here**: the block carries the one line
+   `@~/.claude/castalie/CLAUDE-commun.md`, the same in every project and every kit version. The
+   kit's session-start hook keeps that file current from `instructions/common-claude-md.md`: which
+   work goes to which skill, and that all code goes through one of them, a delegated agent's
+   included. An orchestrator that writes a sub-agent's brief by hand (« code, push, say pushed »)
+   skips every practice the skills carry, and `ship`'s panel never fires. Without the kit installed
+   the file is absent, and Claude Code skips the import without an error. Claude Code loads an
+   import from outside the repository only once a person approved the project's external imports
+   (a dialog at the first interactive session); until then it skips it in silence, and the kit's
+   session-start hook hands the same table to the session anyway. The pull-request body says so in
+   one sentence.
 3. **Framing precedes code and writes none.** The why before the how, and neither of them touches
    a file.
 4. **The moment the check fires**, and it is the sentence everything else rests on:
