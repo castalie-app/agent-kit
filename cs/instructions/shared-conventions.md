@@ -293,6 +293,10 @@ complete diff, has every finding fixed in one go, then delivers through the host
 review and its fixes leave in the same delivery, with no second generation of agents and no extra
 lap through the gate.
 
+**A brief for an agent that writes code names the `/cs:*` skill it plays**: `feature-implement`
+for a spec, `bug-fix` for a defect. The skill carries the practices; a hand-written brief
+(« code, push, say pushed ») carries none of them. Never a code brief without a skill.
+
 **One build at a time, run by the session that delegates.** A sub-agent writes, commits and
 pushes. It never compiles, never runs a test suite or a gate, never releases or publishes,
 whatever the skill it plays says: it stops before that step and hands back its branch, its head and
