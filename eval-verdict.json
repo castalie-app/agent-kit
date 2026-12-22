@@ -1,11 +1,11 @@
 {
-  "version": "1.129.0",
-  "cs_tree": "8320e8feedfcecbed06dbdc730900316142ed529",
+  "version": "1.130.0",
+  "cs_tree": "b2f9ee5a10f39df0dbc3453e2327301ddaa31c79",
   "passed": true,
-  "claude_code": "2.1.353",
-  "model": "claude-opus-5-5",
-  "played_at": "2026-12-20T20:09:41.686Z",
-  "cost_usd": 3.0194005999999995,
+  "claude_code": "2.1.355",
+  "model": "claude-opus-5-6",
+  "played_at": "2026-12-22T16:24:04.777Z",
+  "cost_usd": 3.1176384,
   "cases": [
     {
       "name": "relayed-demand-is-challenged",
