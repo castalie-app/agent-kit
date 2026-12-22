@@ -25,9 +25,9 @@
 // Optional configuration, .castalie/instruction-bench.json at the repository root:
 //   { "repository": "owner/name",                 // default: from `git remote get-url origin`
 //     "files": [".claude/CLAUDE.md"],             // default: the first of .claude/CLAUDE.md, CLAUDE.md, AGENTS.md
-//     "model": "claude-opus-5-5",                 // the model that answers, as the team's sessions run
+//     "model": "claude-opus-5-6",                 // the model that answers, as the team's sessions run
 //     "effort": null,                             // its effort, as the team's sessions run
-//     "judge_model": "claude-sonnet-5-5",
+//     "judge_model": "claude-sonnet-5-6",
 //     "situations_per_section": 5, "concurrency": 4,
 //     "seed_days": 31, "seed_max": 60,            // how far back, and how many new moments per pass
 //     "transcripts": ["*-castalie", "*-castalie-*"] }  // ~/.claude/projects folders; default from the repository name
@@ -45,8 +45,8 @@ import { subscriptionEnv } from "./subscription-env.mjs";
 
 export const CONFIG_PATH = ".castalie/instruction-bench.json";
 export const DEFAULT_FILES = [".claude/CLAUDE.md", "CLAUDE.md", "AGENTS.md"];
-export const DEFAULT_MODEL = "claude-opus-5-5";
-export const DEFAULT_JUDGE = "claude-sonnet-5-5";
+export const DEFAULT_MODEL = "claude-opus-5-6";
+export const DEFAULT_JUDGE = "claude-sonnet-5-6";
 const RECORD_EVERY = 4;
 const MAX_CONTEXT_CHARS = 8000;
 const MAX_EXCERPT_CHARS = 9000;

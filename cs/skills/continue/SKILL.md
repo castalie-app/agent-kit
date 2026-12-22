@@ -16,7 +16,7 @@ The automatic continue (`autoContinueAtUsageLimit`, read only from the person's
 session start unless the person set it to false) waits only on a turn the limit cut mid-way. A session whose turn had
 already ended while a background agent ran is woken by nothing at the reset except a recurring check
 it armed — which is why a session that delegates arms one before ending its turn
-(`shared-conventions.md`, « Work you hand off »), and that check runs these steps.
+(`${CLAUDE_PLUGIN_ROOT}/instructions/delegated-work.md`), and that check runs these steps.
 
 The kit's prompt hook (`hooks/usage-limit-continue.mjs`) recognises Claude Code's « usage limit has
 reset » prompt and points the resumed turn here.

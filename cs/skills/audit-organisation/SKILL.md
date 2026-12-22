@@ -15,8 +15,8 @@ Everything in this file is for you, the agent. **None of it is to be recited to 
 
 ## First, who asked
 
-**Before any call, know who is in front of you** (the shared conventions, « Who is in front of
-you »): their `CLAUDE.md` first, the one question when it says nothing. A technician gets the pass
+**Before any call, know who is in front of you** (`${CLAUDE_PLUGIN_ROOT}/instructions/project-conventions.md`,
+« Who is in front of you »): their `CLAUDE.md` first, the one question when it says nothing. A technician gets the pass
 below. **Someone who is not one gets no pass**: no criterion, no probe, no agent, no maturity run,
 nothing recorded. « Fais le point » from them is answered with a plain picture, three short lines
 at most, from what Castalie and their `CLAUDE.md` already say:

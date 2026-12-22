@@ -59,7 +59,7 @@ Castalie never plays a run. A **launcher** on the team's robot — an always-on 
 works on, often the one that already plays follow-ups unattended — takes the due runs and starts a
 headless session on `/cs:scheduled-run <run_id>` in a working copy of your repository. Never on a
 person's own workstation, and never from that person's own scheduler: a run that starts there hands
-them work they did not ask for (`shared-conventions.md` § Work you hand off). The code, the session and the
+them work they did not ask for (`delegated-work.md` § Work you hand off). The code, the session and the
 credentials stay on that workstation; Castalie receives the verdict and the cost.
 
 ## What the launcher owes
@@ -85,7 +85,7 @@ credentials stay on that workstation; Castalie receives the verdict and the cost
    `recommended_effort`, the launcher's defaults otherwise; `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`,
    `CLAUDE_CODE_USE_BEDROCK` and `CLAUDE_CODE_USE_VERTEX` removed from its environment (`cs prompt
    gate` does it for the command it starts), so the run is played on the workstation's Claude Code
-   subscription and not billed per call (`shared-conventions.md` § Work you hand off); headless with machine-readable output (for
+   subscription and not billed per call (`delegated-work.md` § Work you hand off); headless with machine-readable output (for
    Claude Code, `claude --print --output-format json "/cs:scheduled-run <run_id>"`), empty input,
    the permission policy the workstation grants its unattended sessions. Cut the session at
    `max_duration_minutes`, killing its whole process tree.
@@ -175,7 +175,7 @@ Two kit skills, played one after the other in one weekly run:
 |---|---|
 | title | `Weekly review pass` |
 | cron | `0 6 * * 1` (Monday 06:00), time zone `Europe/Paris` |
-| model, effort | `claude-opus-5-5`, `medium` |
+| model, effort | `opus`, `medium` |
 | maximum duration | 90 minutes |
 | prompt | `/cs:review-rules`, then `/cs:retro-review`; more than 100 suggestions left → a follow-up run the next day at 06:00 that runs `/cs:retro-review` alone |
 
@@ -194,7 +194,7 @@ is compared with, in its own pull request (`cs review-bench check`, 30 cases, th
 |---|---|
 | title | `Monthly reviewer bench` |
 | cron | `0 5 1 * *` (the 1st, 05:00), time zone `Europe/Paris` |
-| model, effort | `claude-opus-5-5`, `low` (each replay carries its lens's own) |
+| model, effort | `opus`, `low` (each replay carries its lens's own) |
 | maximum duration | 180 minutes |
 | prompt | `Run /cs:review-bench --monthly in <owner/name>.` |
 
@@ -213,7 +213,7 @@ channel the host declares — or handed to a person as a ticket when it declares
 |---|---|
 | title | `Weekly SQL cleaning` |
 | cron | `0 7 * * 2` (Tuesday 07:00), time zone `Europe/Paris` |
-| model, effort | `claude-opus-5-5`, `low` |
+| model, effort | `opus`, `low` |
 | maximum duration | 45 minutes |
 | workstation | the one the host's binding says holds the channel |
 | prompt | `Run /cs:sql-cleaning in <owner/name>.` |
@@ -233,7 +233,7 @@ never a test deleted without its named duplicate.
 |---|---|
 | title | `Keep delivery under 10 minutes` |
 | cron | `0 6 3 * *` (the 3rd, 06:00), time zone the workspace's |
-| model, effort | `claude-opus-5-5`, `medium` |
+| model, effort | `opus`, `medium` |
 | maximum duration | 90 minutes |
 | workstation | the one that holds the delivery chain, when a workstation runs it |
 | prompt | `Run /cs:delivery-latency in <owner/name>.` |
@@ -254,7 +254,7 @@ reads that machine's transcripts.
 |---|---|
 | title | `Monthly instruction bench` |
 | cron | `0 5 2 * *` (the 2nd, 05:00), time zone `Europe/Paris` |
-| model, effort | `claude-opus-5-5`, `low` (each trial carries the bench's own model) |
+| model, effort | `opus`, `low` (each trial carries the bench's own model) |
 | maximum duration | 180 minutes |
 | prompt | `Run /cs:instruction-bench --monthly in <owner/name>.` |
 

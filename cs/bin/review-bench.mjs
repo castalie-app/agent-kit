@@ -21,7 +21,7 @@
 //
 // The lenses are declared in .castalie/review-bench.json at the repository root:
 //   { "repository": "owner/name",                  // optional, from `git remote get-url origin`
-//     "model": "claude-opus-5-5", "effort": "high", // defaults for every lens
+//     "model": "claude-opus-5-6", "effort": "high", // defaults for every lens
 //     "concurrency": 4,
 //     "lenses": [
 //       { "key": "correctness", "instructions": ["docs/review/correctness.md"] },
@@ -44,7 +44,7 @@ import { pathToFileURL } from "node:url";
 import { subscriptionEnv } from "./subscription-env.mjs";
 
 export const CONFIG_PATH = ".castalie/review-bench.json";
-export const DEFAULT_MODEL = "claude-opus-5-5";
+export const DEFAULT_MODEL = "claude-opus-5-6";
 export const ZONE_TOLERANCE = 10;
 const MAX_DIFF_BYTES = 200_000;
 const RECORD_BATCH = 10;

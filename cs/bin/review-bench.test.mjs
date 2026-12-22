@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { changedLenses, inZone, isAlarm, lensFingerprint, oldSideZones, parseConfig, parseFindings,
   revertedPullRequest, scoreCase } from "./review-bench.mjs";
 
-const config = parseConfig(JSON.stringify({ model: "claude-opus-5-5", effort: "high", lenses: [
+const config = parseConfig(JSON.stringify({ model: "claude-opus-5-6", effort: "high", lenses: [
   { key: "correctness", instructions: ["review/correctness.md"] },
   { key: "security", instructions: ["review/security.md"] },
 ] }));
@@ -26,7 +26,7 @@ test("a model or effort change is a modification too, and a new lens has no base
 
 test("the fingerprint names the model and effort replayed", () => {
   const print = lensFingerprint(config, config.lenses[0], files("x"));
-  assert.equal(print.model, "claude-opus-5-5");
+  assert.equal(print.model, "claude-opus-5-6");
   assert.equal(print.effort, "high");
   assert.match(print.configurationHash, /^[0-9a-f]{64}$/);
 });

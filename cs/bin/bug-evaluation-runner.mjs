@@ -6,7 +6,7 @@
 // adapters use a named, documented API schema with bounded JSON, never a shell or arbitrary CLI —
 // with one named exception: an Anthropic model that Claude Code can play is played by a child
 // `claude -p` on the workstation's subscription, never billed per call through the Messages API
-// (`instructions/shared-conventions.md` § Work you hand off). The API is kept for what the
+// (`instructions/delegated-work.md`). The API is kept for what the
 // subscription cannot play: another provider's model, a setting Claude Code does not have.
 
 import { createHash, randomUUID } from "node:crypto";

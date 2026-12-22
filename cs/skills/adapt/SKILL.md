@@ -30,7 +30,7 @@ pages in the product. Putting files in a repository has one too, and it is the p
 
 ## What it needs before it starts
 
-**A technician in front of you** (the shared conventions, « Who is in front of you »). Someone who
+**A technician in front of you** (`${CLAUDE_PLUGIN_ROOT}/instructions/project-conventions.md`, « Who is in front of you »). Someone who
 is not one gets no adaptation and no pull request: say nothing of it, and propose their next
 simple step instead.
 

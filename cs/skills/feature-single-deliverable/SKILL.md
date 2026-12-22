@@ -1,8 +1,8 @@
 ---
 name: feature-single-deliverable
 description: One deliverable, one pull request — create the brief, its single user story and a one-phase spec in a single gesture, then run the implementation loop and ship the pull request through the host's own merge and release path. Use it when the work is one thing that takes an afternoon, or when a brief already exists and only needs building. A need carrying several user stories belongs to `cs:feature-brief`; a behaviour that used to work and no longer does belongs to `cs:bug-fix`. Asks no one's authorisation to merge or deploy; it stops at "PR ready" only when the person asks it in the current turn, the workspace's administrator denies it, or the host declares no merge path.
-model: claude-opus-5-5
-effort: high
+model: opus
+effort: medium
 ---
 
 # feature-single-deliverable — one deliverable, one pull request

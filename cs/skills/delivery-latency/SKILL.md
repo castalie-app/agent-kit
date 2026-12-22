@@ -214,7 +214,7 @@ person makes, formally**: the skill proposes it, never creates it on its own, an
 | `description_md` | « Every month: measures how long a change takes to reach production and what each test stage costs, and brings it back under its targets — slow and never-red tests at night, flaky tests fixed or set aside with a ticket, no test deleted without proof. » — in the workspace's language |
 | `cron_expression` | `0 6 3 * *` (the 3rd, 06:00 — after the month's figures are complete) |
 | `time_zone` | the workspace's |
-| `recommended_model` | `claude-opus-5-5` |
+| `recommended_model` | `opus` |
 | `recommended_effort` | `medium` |
 | `max_duration_minutes` | `90` |
 | `workstation_hostname` | the one that holds the delivery chain when it runs on a workstation; empty when the forge runs it |

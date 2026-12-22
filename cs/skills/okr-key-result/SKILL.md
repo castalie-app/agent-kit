@@ -1,8 +1,8 @@
 ---
 name: okr-key-result
 description: Give an objective its key result, read off a report — never typed by hand. Builds (or finds) the report that tracks the metric over time, proposes a target from the data for the user to confirm, then creates the one key result of that objective and links it to the report, so its value comes from the report and carries the report's address. Prefers a report of this workspace, falls back to the HTTPS address of a report in another system, and refuses to create a key result with neither. Use it when someone points at an objective and asks to "add a KR", "track this", "set a target", "mesure cet objectif".
-model: claude-opus-5-5
-effort: high
+model: opus
+effort: medium
 ---
 
 # okr-key-result — a key result is read off a report

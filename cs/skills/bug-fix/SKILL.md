@@ -1,8 +1,8 @@
 ---
 name: bug-fix
 description: Take a bug from a report to a released fix — reproduce it first, settle whether it is a defect at all, find the cause and the change that brought it in, fix the cause, prove the fix on the path the user actually took, and record the follow-up. Also answers a ticket relayed by a salesperson or a customer, and motivates a "this is not a bug" verdict instead of closing it in one word. Accepts a raw error, a stack trace, or a ticket id from whichever system holds this team's bugs. Ships the fix through the host's own merge and release path without asking anyone's authorisation; it stops at "PR ready" only when the person asks it in the current turn, the workspace's administrator denies it, or the host declares no merge path.
-model: claude-opus-5-5
-effort: low
+model: opus
+effort: medium
 ---
 
 # bug-fix — from a report to a released fix
@@ -76,13 +76,13 @@ A session that hands you a defect it holds has you play this skill **delegated**
 the cause, fix it with its test, commit, push your branch, and hand back its head, the cause and
 the tests to run. No pull request, no `ship`, no merge, no release, no ticket closed: the
 orchestrator runs `ship` once over the complete diff and closes the ticket
-(`shared-conventions.md` § Work you hand off).
+(`${CLAUDE_PLUGIN_ROOT}/instructions/delegated-work.md`).
 
 ## The order, and it does not bend
 
 ### 1. Reproduce, before you understand anything
 
-You may not open a file until you have seen the failure. A fix written from a stack trace alone
+See the failure before you change anything, and read whatever reproducing it takes. A fix written from a stack trace alone
 repairs what the trace showed, which is where the error surfaced and rarely where it began.
 
 Write the reproduction down as you get it: the exact input, the exact path, the exact wrong
@@ -276,7 +276,7 @@ carrying an answer nobody applied refuses to close (`answered_decision_not_appli
 Then sweep the ticket's decisions: `decision_list(scope=subject, subject_kind=bug, subject_id=<id>,
 status=pending)`, plus the ones this session filed. Cancel with `decision_cancel(id, reason)` each
 one the released fix settled (the reason names the pull request), supersede one whose facts moved,
-and keep one that still stands — `${CLAUDE_PLUGIN_ROOT}/instructions/shared-conventions.md` § Your
+and keep one that still stands — `${CLAUDE_PLUGIN_ROOT}/instructions/hand-back.md` § Your
 decisions, as you work and at the end.
 
 Merge and release only through the commands the host declared — the ones `cs:adapt` wrote against

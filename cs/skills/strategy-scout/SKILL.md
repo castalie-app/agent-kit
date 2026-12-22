@@ -48,7 +48,7 @@ leader, it plays exactly the same steps. `AskUserQuestion` is never called, and 
 **It never starts work on anybody's machine.** No tab, no window, no `claude` session, no worktree
 opened or reserved — not even to apply an answer that says « go ahead »: the answer is recorded,
 the work it calls for goes to the robot (the decision's robot resume, or a ticket), and the report
-names where it went (`${CLAUDE_PLUGIN_ROOT}/instructions/shared-conventions.md` § Work you hand off).
+names where it went (`${CLAUDE_PLUGIN_ROOT}/instructions/delegated-work.md`).
 On 27 October 2026 a scout run from the leader's own Task Scheduler opened three sessions on their
 workstation to deliver a spec; they had asked for none. It is scheduled on the robot, never in a
 person's own scheduler.

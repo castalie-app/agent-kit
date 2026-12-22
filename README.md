@@ -280,7 +280,9 @@ It hands your agent one thing, silently: **the kit's shared conventions** (`cs/i
 short reply, then one verdict. That convention used to reach only the turns a skill closed, so every
 repository of a team carried its own copy in its CLAUDE.md, and the copies drifted. Now it is in
 force in every turn of every repository the kit is installed in, and a correction reaches all of
-them at the next version. Your CLAUDE.md needs no copy of it.
+them at the next version. Your CLAUDE.md needs no copy of it. Claude Code delivers 10,000 characters of
+a hook's text at most, so that file holds the short form and names the three that carry the detail
+(`hand-back.md`, `delegated-work.md`, `project-conventions.md`).
 
 That was not always so. A `SessionStart` hook used to hand every session one instruction — read the
 practice baseline, then open on a line about it — and it was wrong on both counts. It cost a process
@@ -536,7 +538,7 @@ what is left in `register.ts` is the binding itself.
 ## Decisions are answered on the web
 
 An agent that needs a person files a decision (`decision_create`) and opens its Castalie page in the
-person's default browser, right away (`instructions/shared-conventions.md`). Nothing is drawn in the
+person's default browser, right away (`instructions/hand-back.md`). Nothing is drawn in the
 terminal: no panel, no card, no question dialog. The reply names the decision with its link. A person
 who asks for their pending decisions in the conversation reads and answers them there instead.
 

@@ -73,7 +73,8 @@ files and prints; nothing leaves the machine.
 
 ## Findings schema
 
-Each lens returns JSON `{ findings: [...] }`, one entry =
+Each lens returns JSON `{ checked, findings: [...] }`: `checked` is one line naming the files it read
+and what it looked for, and one entry of `findings` =
 - `lens` — correctness | security | conventions | perf | design
 - `severity` — one of three labels:
   - `important` — a real defect the change brings in: wrong behaviour, a hole, lost data, a broken
@@ -128,8 +129,9 @@ when one does, `off-catalog` otherwise:
    something serves the change. A mockup brings the words and the order of the sections; the design
    system brings everything else, and this lens is where a mockup's own look gets stopped at the door.
 
-**A lens that returns no findings is not a pass**: retry it once, then run that lens inline yourself.
-The same when a lens cannot be spawned at all — a missing lens is never a reason to proceed as if it
+**A lens that did not answer is not a pass**: nothing came back, no JSON, or an empty list with no
+`checked`. Retry it once, then run that lens inline yourself. An empty list that says what was checked
+is a pass, and is not asked again. A lens that cannot be spawned did not answer: it is never a reason to proceed as if it
 had approved the diff, and never a reason to flag a human either.
 
 Also apply, on the conventions/correctness lenses: is there a simpler, more idiomatic approach? Will it
