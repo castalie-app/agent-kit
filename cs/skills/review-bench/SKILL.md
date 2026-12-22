@@ -23,9 +23,9 @@ The economical rhythm, the default:
 
 - **In the pull request that modifies a lens**: that lens alone replays 30 cases drawn from its
   reference, and its note is compared with the reference's **on the same cases**. Lower → the check
-  fails, naming the cases lost. About 10 $ per modification at Opus 5.5 API price, played on the
+  fails, naming the cases lost. About 10 $ per modification at Opus API price, played on the
   subscription: the session that modifies the lens plays `cs review-bench check` before its merge,
-  never a CI job with a model key (shared conventions, « An LLM judge runs as an agentic batch »).
+  never a CI job with a model key (`delegated-work.md`, « An LLM judge runs as an agentic batch »).
 - **Once a month**: every lens replays about 100 cases, half regressions, half sound. Each pass
   becomes its lens's reference. About 140 $ for four lenses.
 
@@ -63,7 +63,7 @@ the workspace has not opened the evaluation module, and stop.
    A repository that reviews only with this kit's panel owns no lens file: write
    `.castalie/review-lenses/<key>.md` for `correctness`, `security`, `conventions` and `perf`, each
    seeded with that lens's paragraph of `${CLAUDE_PLUGIN_ROOT}/instructions/review-lenses.md` and the
-   findings schema, and declare them. Set `"model": "claude-opus-5-5"` and the effort the host's
+   findings schema, and declare them. Set `"model": "claude-opus-5-6"` and the effort the host's
    review runs at (`high` when nothing says). `cs review-bench lenses` prints each lens's hash: check
    it reads every file.
 2. **The pull-request check** — no CI job: the session that modifies a lens plays
@@ -80,7 +80,7 @@ the workspace has not opened the evaluation module, and stop.
    | `description_md` | « On the first of the month: files the new regressions and sound pull requests as cases, then replays every review lens on about 100 of them and records each lens's note. » — in the workspace's language |
    | `cron_expression` | `0 5 1 * *` |
    | `time_zone` | `Europe/Paris` |
-   | `recommended_model` | `claude-opus-5-5` |
+   | `recommended_model` | `opus` |
    | `recommended_effort` | `low` — the session orchestrates; each replay carries the lens's own model and effort |
    | `max_duration_minutes` | `180` |
    | `prompt_md` | `Run /cs:review-bench --monthly in <owner/name>.` |
@@ -90,7 +90,7 @@ the workspace has not opened the evaluation module, and stop.
    monthly pass gives every lens its reference; until then a modification is measured as the lens's
    first pass (`baseline`) and passes.
 5. Report in four lines: the lenses declared, the check written, the task's next run, the cost line —
-   **≈ 10 $ per lens modification, ≈ 140 $ per monthly pass at Opus 5.5 API price, ≈ 250 $ a month
+   **≈ 10 $ per lens modification, ≈ 140 $ per monthly pass at Opus API price, ≈ 250 $ a month
    for ten modifications**, under the workspace's ceiling.
 
 Commit the config, the lens files and the check line through the host's own path (`cs:ship`).

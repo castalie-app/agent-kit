@@ -15,7 +15,7 @@ authorisation to merge or to ship**: the panel and the host's quality gate are t
 **Delegated work does not play these steps.** An agent implementing for an orchestrator commits,
 pushes its branch and hands back its head: it opens, queues and merges no pull request, and runs no
 panel. The orchestrator plays `ship` once, over the complete diff of everything it delegated
-(`shared-conventions.md` § Work you hand off).
+(`${CLAUDE_PLUGIN_ROOT}/instructions/delegated-work.md`).
 
 **Instruction-only changes skip every step below.** When each changed file is Markdown or sits under
 `.claude/`, `.github/instructions/` or `.agents/`, run
@@ -77,10 +77,9 @@ displays; visual evidence goes where `${CLAUDE_PLUGIN_ROOT}/instructions/rich-co
    carries an answer nobody applied refuses to close. Once the release is observed, read the decisions still pending on what
    this change shipped (the spec with `decision_list(feature_spec_id=…, status=pending)`, a ticket or
    a brief with `scope=subject`, and the ones this session filed) and cancel, with their reason,
-   those the shipped work settled — `shared-conventions.md` § Your decisions, as you work and at
+   those the shipped work settled — `${CLAUDE_PLUGIN_ROOT}/instructions/hand-back.md` § Your decisions, as you work and at
    the end. A question that still stands is kept and named in the report.
-9. **Report.** Read `${CLAUDE_PLUGIN_ROOT}/instructions/delivery-report.md` and `shared-conventions.md` now,
-   not from memory. Print the PR link, the panel outcome (N found / M fixed, rounds), the proof pack's
+9. **Report**, in the form of `${CLAUDE_PLUGIN_ROOT}/instructions/delivery-report.md`. Print the PR link, the panel outcome (N found / M fixed, rounds), the proof pack's
    verdict and its `missing` lines as `compute` printed them, the merge and release state you
    observed, and the naked verdict.
 

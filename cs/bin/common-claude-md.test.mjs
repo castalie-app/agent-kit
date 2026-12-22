@@ -41,6 +41,15 @@ test("the common file routes every code to a skill", () => {
   }
 });
 
+test("the injected conventions fit under the cap Claude Code puts on a hook", async () => {
+  const { conventionsOutput, HOOK_CAP } = await import("../hooks/shared-conventions.mjs");
+  const context = JSON.parse(conventionsOutput()).hookSpecificOutput.additionalContext;
+  assert.ok(context.length < HOOK_CAP, `${context.length} characters`);
+  for (const heading of ["The two rules, verbatim", "Work you hand off", "Nobody is contacted unless the owner named the contact"]) {
+    assert.ok(context.includes(`## ${heading}`), heading);
+  }
+});
+
 test("the session's injected context carries the table, even without the import", async () => {
   const { conventionsOutput } = await import("../hooks/shared-conventions.mjs");
   const context = JSON.parse(conventionsOutput()).hookSpecificOutput.additionalContext;

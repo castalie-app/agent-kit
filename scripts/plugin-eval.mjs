@@ -22,7 +22,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-const MODEL = "claude-opus-5-5";
+const MODEL = "claude-opus-5-6";
 const args = process.argv.slice(2);
 const partial = args.includes("--case");
 

@@ -106,7 +106,7 @@ what tempts them, what stops them, what they would need to go further. No rating
 persona », no advice to the company. Return JSON: `[{ "persona_id", "draw", "answer" }]`.
 
 This is the rule « An LLM judge runs as an agentic batch on the subscription » of
-`${CLAUDE_PLUGIN_ROOT}/instructions/shared-conventions.md`: the panel runs on the session's
+`${CLAUDE_PLUGIN_ROOT}/instructions/delegated-work.md`: the panel runs on the session's
 subscription, in its agents. **Never a script that calls a model API persona after persona.**
 
 ## 5. The SSR score

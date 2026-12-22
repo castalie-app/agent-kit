@@ -156,7 +156,7 @@ covers only a marketplace their organisation declares in MANAGED settings, so ou
 settings the line stays needed. `cs worktrees status` says when it is missing; say so in one
 sentence only then.
 
-**Then know who is in front of you** (the shared conventions, « Who is in front of you »): their
+**Then know who is in front of you** (`${CLAUDE_PLUGIN_ROOT}/instructions/project-conventions.md`, « Who is in front of you »): their
 `CLAUDE.md` first, the one question when it says nothing.
 
 - **A technician**: if this repository has never been observed, offer the `cs:audit-organisation`

@@ -32,7 +32,7 @@ four are missing.
 
 **The naming check is measured on what the project wrote, not on what it says.** The rule is the
 kit's shared convention, section *Names in code and schema* of
-`${CLAUDE_PLUGIN_ROOT}/instructions/shared-conventions.md`, plus any rule the project's own
+`${CLAUDE_PLUGIN_ROOT}/instructions/project-conventions.md`, plus any rule the project's own
 instructions add. Read the migrations written in the last 90 days — at least the 20 most recent,
 by the order the runner plays them — and check every `CREATE TABLE`, `RENAME` and added column
 (`ALTER TABLE … ADD`, a `CHANGE` that renames) against it:

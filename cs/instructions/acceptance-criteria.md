@@ -56,6 +56,18 @@ executable tests for the entire spec up front or freeze internal design to accom
    computed outputs into assertions to obtain green. Trace an agreed requirement change with its
    reason before adapting the case.
 
+## Each check runs once
+
+The model already checks its own work; a repeated check adds time and proves nothing new.
+
+- While coding, run the tests of the case in hand; at the end of a phase, the tests its diff reaches,
+  once. The whole suite runs once per delivery: in the host's gate, or before PR ready without one.
+- A passing result stands until a commit touches what it covers; the final verification on the
+  delivered commit (step 4 above) is the one exception, played once. No re-run to confirm it, no
+  benchmark and no old-against-new comparison that no case asks for.
+- Check as much as the risk needs on what a revert does not undo (the **deep** triggers of
+  `review-lenses.md`) and on a bug that is hard to reproduce.
+
 ## Where a delivery-proof test lands
 
 A test added to prove a delivery — a case's red→green test, or a bug fix's regression test — is

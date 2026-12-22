@@ -146,7 +146,7 @@ task; anyone else is refused `forbidden` — say so in one line and stop).
 | `description_md` | « Every week: drops the tables a delivery retired but could not remove, once nothing reads them and the change that retired them is served, and stamps each removal script played. » — in the workspace's language |
 | `cron_expression` | `0 7 * * 2` (Tuesday 07:00, after Monday's deployments have settled) |
 | `time_zone` | `Europe/Paris` |
-| `recommended_model` | `claude-opus-5-5` |
+| `recommended_model` | `opus` |
 | `recommended_effort` | `low` |
 | `max_duration_minutes` | `45` |
 | `workstation_hostname` | the workstation the host's binding says holds the channel; empty when it names none |

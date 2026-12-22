@@ -238,6 +238,9 @@ scheduled_task_run_complete(id, outcome, notes_md, final_status, outcome_type, o
   each decision with its key and id, then what was chosen alone and why. `missed_occurrences` when it
   was above zero. Written in the workspace's language; French follows the `plain-french` skill —
   load it and run its check on the notes before closing.
+- **What the environment refused**, on a line of its own in the notes, even when you worked around it:
+  a missing file, a credential that does not work, a tool that fails without an error. Nobody watched
+  the run; this line is how the workstation gets repaired. Never a secret's value.
 - **`model_used`**: the model id this session runs on.
 - **A follow-up at a given time** — wait for something to finish, then read its result, never by
   staying in the session — goes through

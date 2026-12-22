@@ -474,6 +474,32 @@ for (const script of readdirSync(hooksDir).filter((entry) => entry.endsWith(".mj
   }
 }
 
+// ----------------------------------------------------- 7. the conventions reach the session whole
+// Over HOOK_CAP, Claude Code hands the session a file path and a preview it is never asked to open.
+// The margin is the plugin folder's own path, longer on a workstation than here.
+const { conventionsOutput, HOOK_CAP } = await import("../cs/hooks/shared-conventions.mjs");
+let injected = "";
+try { injected = JSON.parse(conventionsOutput() ?? "null")?.hookSpecificOutput.additionalContext ?? ""; } catch { /* unreadable: said below */ }
+if (!injected) fail("cs/instructions/shared-conventions.md", "the SessionStart hook injects nothing: the file, or its « ## The two rules, verbatim » section, is missing.");
+if (injected.length > HOOK_CAP - 300) {
+  fail("cs/instructions/shared-conventions.md", `the hook injects ${injected.length} characters and Claude Code delivers ${HOOK_CAP} at most, 300 kept for the install path. Move the detail to hand-back.md, delegated-work.md or project-conventions.md.`);
+}
+for (const [, named] of injected.matchAll(/`([a-z-]+\.md)`/g)) {
+  if (!existsSync(join(ROOT, "cs", "instructions", named))) fail("cs/instructions/shared-conventions.md", `points at \`${named}\`, which is not in cs/instructions/.`);
+}
+
+// ------------------------------------------------------------ 8. a skill names a model family
+// A dated model id keeps a skill on the old generation after a release: a person who typed
+// /cs:feature-implement in an Opus 5.6 session was moved back to Opus 5.5.
+for (const [folder, files] of [["skills", skills.map((s) => join(s, "SKILL.md"))], ["agents", readdirSync(join(ROOT, "cs", "agents")).filter((f) => f.endsWith(".md"))], ["instructions", ["scheduled-tasks.md"]]]) {
+  for (const file of files) {
+    const text = readFileSync(join(ROOT, "cs", folder, file), "utf8");
+    for (const [line] of text.matchAll(/^(?:model: *["']?|[ \t]*\| (?:`recommended_model`|model, effort) \| `)claude-[^\n]*/gm)) {
+      fail(`cs/${folder}/${file.replaceAll("\\", "/")}`, `pins a model version (${line.trim()}). Name the family: \`opus\`, \`sonnet\`, \`haiku\`.`);
+    }
+  }
+}
+
 // ---------------------------------------------------------------------------- verdict
 if (failures.length > 0) {
   console.error(`\n✗ ${failures.length} problem(s):\n`);

@@ -1,7 +1,7 @@
 ---
 name: feature-spec
 description: Turn a Castalie brief into a technical spec — explore your own codebase, weigh design options, then write phases, risks and acceptance tests. Writes the spec via the Castalie MCP and its body via the cs CLI. Your code stays local; only the plan and its metadata go to Castalie.
-model: claude-opus-5-5
+model: opus
 effort: high
 ---
 
@@ -118,7 +118,8 @@ synced by the CLI.
    reaches or no spec is linked to, a risk with no mitigation, a delivery gesture a phase plan names that `Authorisations`
    does not list. Same rule as the review panel
    (`${CLAUDE_PLUGIN_ROOT}/instructions/review-lenses.md`): it returns findings, never a verdict, and
-   **nothing found is not a pass** — retry once, then read it yourself against that list. An author
+   it says what it checked: an empty answer that does not is retried once, then you read the spec
+   yourself against that list; one that does is a pass. An author
    re-reading their own spec reads what they meant to write, which is why the gaps survive to the
    implementer, who fills them alone and unattended.
 

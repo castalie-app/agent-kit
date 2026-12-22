@@ -19,6 +19,7 @@ import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
+const pluginRoot = join(here, "..").replaceAll("\\", "/");
 const source = join(here, "..", "instructions", "shared-conventions.md");
 // The common CLAUDE.md (which work goes to which skill) rides along: a project's
 // `@~/.claude/castalie/CLAUDE-commun.md` import loads only once someone approved the project's
@@ -28,23 +29,28 @@ const common = join(here, "..", "instructions", "common-claude-md.md");
 function commonSection() {
   try {
     const text = readFileSync(common, "utf8").replace(/\r\n/g, "\n");
-    const start = text.indexOf("## Which work goes to which skill");
-    return start >= 0 ? "\n\n" + text.slice(start).trim() : "";
+    // The table alone: the paragraphs under it say what the core's own sections already say.
+    const table = text.match(/^## Which work goes to which skill\n\n(?:\|.*\n?)+/m);
+    return table ? "\n\n" + table[0].trim() : "";
   } catch { return ""; }
 }
+
+/**
+ * What Claude Code lets a hook inject. Longer, and the session gets a file path and a 2,000-character
+ * preview it is never asked to open: from 1 to 22 December 2026, 638 sessions of one workstation were
+ * handed the conventions that way and 65 read them. `scripts/validate.mjs` holds the core under it.
+ */
+export const HOOK_CAP = 10_000;
 
 /** What the hook prints, or null when there is nothing to inject. */
 export function conventionsOutput() {
   const text = readFileSync(source, "utf8").replace(/\r\n/g, "\n");
-  // From the first rule to the last shared section. "What the hand-back is not" is guidance
-  // for the skills that already print a delivery report, not for every turn.
   const start = text.indexOf("## The two rules, verbatim");
-  const end = text.indexOf("## What the hand-back is not");
   if (start >= 0) {
-    const body = text.slice(start, end > start ? end : undefined).trim();
+    const body = text.slice(start).trim();
     const context = "The Castalie kit's shared conventions (instructions/shared-conventions.md), "
       + "in force in every session of every project that uses it, inside a skill or not. "
-      + "Shown cut short, as a saved file? Read that file whole before your first reply.\n\n" + body
+      + `The files they name are in ${pluginRoot}/instructions/.\n\n` + body
       + commonSection();
     return JSON.stringify({
       hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: context },

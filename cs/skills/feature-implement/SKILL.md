@@ -1,8 +1,8 @@
 ---
 name: feature-implement
 description: Implement a Castalie spec autonomously in your own repository — claim the spec, read its phases, code phase by phase with a cron watchdog as a safety net, verify against the acceptance tests, then ship the PR through your own merge and release path without asking anyone's authorisation. Reads the spec from Castalie; the code never leaves your machine.
-model: claude-opus-5-5
-effort: high
+model: opus
+effort: medium
 ---
 
 # feature-implement — autonomous implementation loop
@@ -23,7 +23,7 @@ no `feature_spec_pick` (the orchestrator leads the spec), no watchdog cron, no `
 request, no `feature_spec_complete`. Code the phases you were given, case by case, with their
 tests and coverage cells, commit, push your branch, and hand back its head and the tests to run.
 The orchestrator builds once, runs `ship` once over the complete diff, and closes the spec
-(`shared-conventions.md` § Work you hand off).
+(`${CLAUDE_PLUGIN_ROOT}/instructions/delegated-work.md`).
 
 ## Operating model
 
@@ -73,7 +73,7 @@ watchdog never fires — ideal.
      own coding conventions. A spec under two days of work is one pull request, its phases, batches
      and touch-ups as commits on it; only a longer one is cut at natural seams. A phase handed to
      a sub-agent comes back as a pushed branch, never as a pull request of its own: you run `ship`
-     once, over the complete diff (`shared-conventions.md` § Work you hand off).
+     once, over the complete diff (`${CLAUDE_PLUGIN_ROOT}/instructions/delegated-work.md`).
    - Persist test references and observed evidence in the phase's coverage cells through
      `mcp__castalie__feature_spec_update_phase(phaseId, validationCriterionMd=...)`, preserving expected outcomes.
      No screen displays that field: a screenshot or a diagram a person must see goes where
@@ -86,7 +86,8 @@ watchdog never fires — ideal.
    - Re-read the phase plan; if the implementation deviated, record it via
      `mcp__castalie__feature_spec_update_phase(phaseId, actionPlanMd=<updated with a "deviation" note>)` —
      never silence a deviation.
-   - Build + run the change to prove it works (not just green tests). On failure, fix and retry.
+   - Build + run the change to prove it works (not just green tests), at the size
+     `acceptance-criteria.md` § Each check runs once gives. On failure, fix and retry.
    - Reconcile every required case with executed evidence and the actual CI selection before marking
      it `mcp__castalie__feature_spec_set_phase_status(phaseId, status="Done", prUrl=<your PR url>)`.
 6. **Verify against acceptance tests.** Walk the spec's acceptance tests (see
@@ -115,7 +116,7 @@ watchdog never fires — ideal.
    pull request or the phase that settled it; supersede one whose facts moved; keep one that still
    stands (a business choice the spec did not make) and name it in the report; one that asks a
    person to make a gesture was never a decision — put the gesture on a ticket waiting for a person
-   (§ Autonomy contract) and cancel the sheet, the reason naming the ticket. `${CLAUDE_PLUGIN_ROOT}/instructions/shared-conventions.md` § Your decisions, as you work
+   (§ Autonomy contract) and cancel the sheet, the reason naming the ticket. `${CLAUDE_PLUGIN_ROOT}/instructions/hand-back.md` § Your decisions, as you work
    and at the end. Then invoke `retro` (additive, never blocking).
    **Then go back up to the brief.** `mcp__castalie__feature_brief_get(briefId)`: when this spec was its
    last open one, Castalie has already moved the brief to `Acceptance`, and the stories this spec was
@@ -150,8 +151,7 @@ silently changing a required outcome or treating an unverified case as complete.
 
 ## Report
 
-Read `${CLAUDE_PLUGIN_ROOT}/instructions/delivery-report.md` and `shared-conventions.md` now, not from
-memory, then deliver the **ship — spec** variant.
+Deliver the **ship — spec** variant of `${CLAUDE_PLUGIN_ROOT}/instructions/delivery-report.md`.
 
 ## Hand back
 

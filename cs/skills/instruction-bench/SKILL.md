@@ -50,14 +50,14 @@ request like any other.
 ## Install
 
 1. **The configuration is optional.** Without `.castalie/instruction-bench.json`, the bench measures the
-   first of `.claude/CLAUDE.md`, `CLAUDE.md`, `AGENTS.md`, answers with `claude-opus-5-5`, judges with
-   `claude-sonnet-5-5`, and reads the transcripts of this repository and its working copies under
+   first of `.claude/CLAUDE.md`, `CLAUDE.md`, `AGENTS.md`, answers with `claude-opus-5-6`, judges with
+   `claude-sonnet-5-6`, and reads the transcripts of this repository and its working copies under
    `~/.claude/projects`. Write the file only when one of those is wrong here — several instruction files
    (`files`), the model the team's sessions really run (`model`, `effort`), or transcript folders that
    do not carry the repository's name (`transcripts`, globs on the folder names):
 
    ```json
-   { "files": [".claude/CLAUDE.md"], "model": "claude-opus-5-5", "judge_model": "claude-sonnet-5-5",
+   { "files": [".claude/CLAUDE.md"], "model": "claude-opus-5-6", "judge_model": "claude-sonnet-5-6",
      "situations_per_section": 5, "seed_days": 31, "seed_max": 60 }
    ```
 
@@ -78,7 +78,7 @@ request like any other.
    | `description_md` | « On the 2nd of the month: files the month's session moments as situations, then replays each section of the instruction file with and without it, and records each section's verdict. » — in the workspace's language |
    | `cron_expression` | `0 5 2 * *` |
    | `time_zone` | `Europe/Paris` |
-   | `recommended_model` | `claude-opus-5-5` |
+   | `recommended_model` | `opus` |
    | `recommended_effort` | `low` — the session orchestrates; each trial carries the bench's own model |
    | `max_duration_minutes` | `180` |
    | `prompt_md` | `Run /cs:instruction-bench --monthly in <owner/name>.` |

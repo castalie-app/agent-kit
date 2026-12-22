@@ -175,7 +175,7 @@ task; anyone else is refused `forbidden` — say so in one line and stop).
 | `description_md` | « Every Monday morning: turns the review rules the team never disputes into checks, and proposes to drop the ones it keeps declining, as pull requests the team reviews; fixes the defects the review saw outside a diff; sorts the retrospective suggestions and writes the ones that hold where they belong. » — in the workspace's language |
 | `cron_expression` | `0 6 * * 1` |
 | `time_zone` | `Europe/Paris` |
-| `recommended_model` | `claude-opus-5-5` |
+| `recommended_model` | `opus` |
 | `recommended_effort` | `medium` |
 | `max_duration_minutes` | `90` |
 | `prompt_md` | the block below |
@@ -194,4 +194,4 @@ while this one is held (`run_already_pending`), and a follow-up carries its cont
 (`scheduled-run` § 7).
 
 3. Print the task's next run (as returned) and the cost line: **≈ 8–10 $ per pass at API price
-   (Opus 5.5, medium effort), ≈ 40 $ a month**, more on a week that drains a retro backlog.
+   (Opus, medium effort), ≈ 40 $ a month**, more on a week that drains a retro backlog.

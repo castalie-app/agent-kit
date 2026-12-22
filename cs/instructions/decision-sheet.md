@@ -5,7 +5,7 @@ the work it blocks. It lands in the person's inbox (`/decisions`), they answer i
 sentence or by voice, and Castalie applies the answer to that work at once.
 
 **Open it on the web as soon as it is filed**: the `url` that `decision_create` returns, in the default
-browser of the person at the keyboard (`shared-conventions.md`, « A decision is read and answered on
+browser of the person at the keyboard (`hand-back.md`, « A decision is read and answered on
 the web »). Nothing of it is drawn in the terminal, unless the person asks for their decisions in
 the conversation (same rule).
 
@@ -98,7 +98,7 @@ do, not a choice to weigh. A decision asks a person to CHOOSE; it never asks the
   spec it belongs to, assigned to the person in charge (the routing below), then
   `bug_set_requires_human`. It shows on the ticket board as requiring a person.
 - **Interactive session**: ask the person at your keyboard, and end the turn on *For you to do*
-  (`shared-conventions.md`).
+  (`hand-back.md`).
 - **Before routing a gesture to anyone, check it is not already made**: read the real state —
   the resource exists, the setting is on, the message was sent. Already made: say so on the ticket,
   and nobody is asked.
@@ -172,7 +172,7 @@ discussion. When nobody is recorded, set an owner from the strategy — the obje
 whose every option names a member.
 
 **With the person in front of you, ask in the turn** (the *I need you* verdict of
-`shared-conventions.md`). A sheet is for the person who is not there.
+`hand-back.md`). A sheet is for the person who is not there.
 
 **One decision per sheet.** Two questions on one sheet get one answer.
 
@@ -452,7 +452,7 @@ Correct and file again; never work around a refusal by changing the complexity a
 decision waits: it lands at the end of the 500-word level, which it may take up to 550 words. A fact that
 overturns it is a new sheet, by `decision_supersede`. A question the
 work settled on its own is withdrawn with `decision_cancel` and its reason, at the latest when the
-tab that filed it ends its work (`shared-conventions.md` § Your decisions, as you work and at the
+tab that filed it ends its work (`hand-back.md` § Your decisions, as you work and at the
 end).
 
 ## Two complete sheets
