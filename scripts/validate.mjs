@@ -478,8 +478,9 @@ for (const script of readdirSync(hooksDir).filter((entry) => entry.endsWith(".mj
 // Over HOOK_CAP, Claude Code hands the session a file path and a preview it is never asked to open.
 // The margin is the plugin folder's own path, longer on a workstation than here.
 const { conventionsOutput, HOOK_CAP } = await import("../cs/hooks/shared-conventions.mjs");
-const injected = JSON.parse(conventionsOutput() ?? '{"hookSpecificOutput":{"additionalContext":""}}').hookSpecificOutput.additionalContext;
-if (!injected) fail("cs/instructions/shared-conventions.md", "the SessionStart hook injects nothing: « ## The two rules, verbatim » is missing.");
+let injected = "";
+try { injected = JSON.parse(conventionsOutput() ?? "null")?.hookSpecificOutput.additionalContext ?? ""; } catch { /* unreadable: said below */ }
+if (!injected) fail("cs/instructions/shared-conventions.md", "the SessionStart hook injects nothing: the file, or its « ## The two rules, verbatim » section, is missing.");
 if (injected.length > HOOK_CAP - 300) {
   fail("cs/instructions/shared-conventions.md", `the hook injects ${injected.length} characters and Claude Code delivers ${HOOK_CAP} at most, 300 kept for the install path. Move the detail to hand-back.md, delegated-work.md or project-conventions.md.`);
 }
@@ -493,7 +494,7 @@ for (const [, named] of injected.matchAll(/`([a-z-]+\.md)`/g)) {
 for (const [folder, files] of [["skills", skills.map((s) => join(s, "SKILL.md"))], ["agents", readdirSync(join(ROOT, "cs", "agents")).filter((f) => f.endsWith(".md"))], ["instructions", ["scheduled-tasks.md"]]]) {
   for (const file of files) {
     const text = readFileSync(join(ROOT, "cs", folder, file), "utf8");
-    for (const [line] of text.matchAll(/^(?:model: *|\| (?:`recommended_model`|model, effort) \| `)claude-[^\n]*/gm)) {
+    for (const [line] of text.matchAll(/^(?:model: *["']?|[ \t]*\| (?:`recommended_model`|model, effort) \| `)claude-[^\n]*/gm)) {
       fail(`cs/${folder}/${file.replaceAll("\\", "/")}`, `pins a model version (${line.trim()}). Name the family: \`opus\`, \`sonnet\`, \`haiku\`.`);
     }
   }

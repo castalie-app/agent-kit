@@ -6,7 +6,7 @@ spending question comes up, and before a tab that filed decisions ends its work.
 
 ## The four verdicts, as they print
 
-The rules above stay in English; the verdict is written in the user's language. In French:
+The two rules of `shared-conventions.md` stay in English; the verdict is written in the user's language. In French:
 
 ```
 > **Terminé ici pour vous** : la session peut être fermée.
@@ -42,8 +42,8 @@ render it.
   session this one handed it to, its own background command, its watcher on a release or an
   outside event whose sequel is part of the mission). What no agent moves (a release pipeline, an
   outside event, a date) is a scheduled follow-up, and the turn ends on *Finished*, only when its
-  sequel adds nothing the mission asked for; otherwise the session watches it as the rule above
-  says, and the turn ends on *In progress*; what needs a person's choice is a filed decision, and the turn ends on *I need you*; what needs a
+  sequel adds nothing the mission asked for; otherwise the session watches it as the first of
+  those two rules says, and the turn ends on *In progress*; what needs a person's choice is a filed decision, and the turn ends on *I need you*; what needs a
   person's gesture is work, and the turn ends on *For you to do*. No turn ends on an
   open wait.
 - **Finished waits for the tracker**: while the work item is still open where it is tracked (the
